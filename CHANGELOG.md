@@ -5,15 +5,35 @@ Notable changes. Every entry names a released version; deployments pin
 
 ## Unreleased
 
+### Upgrading
+
+- **1 database migration runs by itself**, in the `migrate` container:
+  `20261201120000_notification_message` adds two nullable columns to
+  `notification` and fills in nothing. The previous image's client never
+  names them, so after a rollback it reads and writes notifications as
+  before; rows it writes then have no key, and show their stored English.
+
 ### Changed
+
+- **Notifications in the language of whoever reads them** (#103, #141). The
+  Activity panel says each notification in its reader's language, and its
+  email in the recipient's, both from the same thing: a notification is now
+  stored as its message key and values — a ticket's title as it was typed, a
+  status or a priority as its code — and said when it is read, so a member
+  who switches to French reads yesterday's notifications in French too.
+  Notifications from before the upgrade have no key and keep the English
+  they were written in. The English sentence is still stored with every
+  notification, word for word what it was, and `/api/notifications` returns
+  it as before: the API stays English. A row whose key cannot be used — from
+  a later version, after a rollback — shows that sentence, never a key's
+  name.
 
 - **The print-request track is in the reader's language** (#103, #135). The
   request form and *Print again*, the rail, a ticket and the pass read their
   words from `messages/`, with French for all of them, as the sign-in page
   and the header already do. Statuses, priorities, quantities, sizes and
   times on those screens follow the same choice. English is unchanged. What
-  a server action says back, the API's refusals and the Activity panel stay
-  English for now.
+  a server action says back and the API's refusals stay English for now.
 
 ### Fixed
 

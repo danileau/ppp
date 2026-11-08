@@ -7,7 +7,8 @@ import { db } from "@/lib/db";
 import type { Actor } from "@/lib/scope";
 import { relativeTime } from "@/lib/catalog";
 import { CLIENT_GROUPS } from "@/i18n/client-groups";
-import { getClientMessages, relativeTimeVoice } from "@/i18n/server";
+import { getClientMessages, relativeTimeVoice, requestTranslator } from "@/i18n/server";
+import { notificationSaid } from "@/lib/notification-message";
 import { Brand } from "@/components/ui";
 import { ActivityMenu, type FeedItem } from "@/components/activity-menu";
 import { UserMenu } from "@/components/user-menu";
@@ -63,7 +64,7 @@ export async function AppHeader({
   user: Actor;
   active: string;
 }) {
-  const [notifications, passkeyCount, t, clientMessages, timeVoice] = await Promise.all([
+  const [notifications, passkeyCount, t, clientMessages, timeVoice, said] = await Promise.all([
     db.notification.findMany({
       where: { recipientId: user.id },
       orderBy: { createdAt: "desc" },
@@ -73,15 +74,19 @@ export async function AppHeader({
     getTranslations("header"),
     getClientMessages(CLIENT_GROUPS.header),
     relativeTimeVoice(),
+    requestTranslator(),
   ]);
 
-  // `text` is written once, in English, when the notification is created; it
-  // is a sentence, not a message key, and stays English until notifications
-  // store a key and its values instead. `when` is written here, in the
-  // request's language, and reaches the menu as a finished string.
+  // Both strings are finished here, in the request's language, and reach the
+  // menu as text — the menu is a client component, and the `notification`
+  // group is not sent to it: the sentences would put every kind of
+  // notification, the owner's among them, in every member's page source.
+  // `text` is said from the row's key and values; a row with none, or with
+  // ones this version cannot use, shows the English it stored
+  // (`notificationSaid`, src/lib/notification-message.ts).
   const items: FeedItem[] = notifications.map((n) => ({
     id: n.id,
-    text: n.text,
+    text: notificationSaid(said, n),
     when: relativeTime(n.createdAt, timeVoice),
     read: n.read,
     storyId: n.storyId,

@@ -1,6 +1,24 @@
 import { getLocale, getMessages, getTranslations } from "next-intl/server";
 
 import type { BytesVoice } from "@/lib/upload-limits";
+import { catalogueFor, translatorFor, type Translator } from "./catalogue";
+
+/**
+ * This request's catalogue as a translator of the kind mail uses
+ * (`translatorFor`), for words built from a key the code did not write
+ * itself — a stored notification's.
+ *
+ * Not `getTranslations()`: a message that fails there shows English's text
+ * for the key *unformatted*, because next-intl's fallback is told the key but
+ * not the values (`pageMessageHandling`, ./catalogue.ts). Here a translated
+ * message that fails is English formatted with the same values, and a caller
+ * that has a stored sentence can tell an English failure apart from a result
+ * (`notificationSaid`). Same language as the page: `getLocale()` is what
+ * ./request.ts chose, already a file the build has.
+ */
+export async function requestTranslator(): Promise<Translator> {
+  return translatorFor(await catalogueFor(await getLocale()));
+}
 
 /**
  * What `relativeTime` (src/lib/catalog.ts) needs to write in this request's

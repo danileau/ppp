@@ -34,6 +34,7 @@ import {
   trustedSourceLink,
 } from "../src/lib/import-source";
 import { ensureCredentials, signInWithPassword, usernameFor } from "./_accounts";
+import { storedSentences } from "./_notifications";
 
 const APP = process.env.BETTER_AUTH_URL ?? "http://localhost:3000";
 /** The stand-in, as this machine reaches it — for its request counts only. */
@@ -521,6 +522,16 @@ async function main() {
     check("and the request form no longer offers it",
           !rendered(await (await aylaB.raw(`${APP}/upload`)).text()).includes("paste a Printables link"));
   }
+
+  // ------------------------------------------------------------------
+  // Whatever this suite caused, each notification it raised can be said from
+  // the key and values stored with it, and says in English exactly the
+  // sentence it stored (scripts/_notifications.ts).
+  section("each notification says, in English, what it stored");
+  const told = await storedSentences();
+  check(`every notification raised here has a key and values to say it from (${told.count}: ${told.kinds.join(", ")})`,
+        told.count > 0 && told.unusable.length === 0, told.unusable.join(" | "));
+  check("and says in English exactly the sentence stored with it", told.drifted.length === 0, told.drifted.join(" | "));
 
   console.info(
     `\n${passed} checks passed, ${failures.length} failed` +

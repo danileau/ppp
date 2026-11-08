@@ -24,6 +24,7 @@ import "./_env";
 import { db } from "../src/lib/db";
 import { storyRef } from "../src/lib/scope";
 import { ensureCredentials, signInWithPassword, usernameFor } from "./_accounts";
+import { storedSentences } from "./_notifications";
 
 const APP = process.env.BETTER_AUTH_URL ?? "http://localhost:3000";
 
@@ -477,6 +478,13 @@ async function main() {
   await db.story.update({ where: { id: urgent.id }, data: { status: "Declined" } });
   check("nor a declined one's, even by the owner",
         (await setPriority(ruben, urgent.id, "high")).status === 409);
+  // Before the ticket goes, and its notifications with it: the only flow
+  // that raises a priority notification is this one.
+  const toldPriority = await storedSentences({ storyId: urgent.id });
+  check(`each priority notification says, in English, what it stored (${toldPriority.count}: ${toldPriority.kinds.join(", ")})`,
+        toldPriority.count === 2 && toldPriority.kinds.join() === "storyPriority" &&
+          toldPriority.unusable.length === 0 && toldPriority.drifted.length === 0,
+        [...toldPriority.unusable, ...toldPriority.drifted].join(" | "));
   await db.story.delete({ where: { id: urgent.id } });
 
   // ------------------------------------------------------------------
@@ -692,6 +700,16 @@ async function main() {
         !bundle.includes("sourceMappingURL"));
   check("Swagger UI's licence travels with the copy",
         (await ruben.raw(`${APP}/docs/LICENSE.swagger-ui.txt`)).status === 200);
+
+  // ------------------------------------------------------------------
+  // Whatever this suite caused, each notification it raised can be said from
+  // the key and values stored with it, and says in English exactly the
+  // sentence it stored (scripts/_notifications.ts).
+  section("each notification says, in English, what it stored");
+  const told = await storedSentences();
+  check(`every notification raised here has a key and values to say it from (${told.count}: ${told.kinds.join(", ")})`,
+        told.count > 0 && told.unusable.length === 0, told.unusable.join(" | "));
+  check("and says in English exactly the sentence stored with it", told.drifted.length === 0, told.drifted.join(" | "));
 
   console.info(
     `\n${passed} checks passed, ${failures.length} failed` +

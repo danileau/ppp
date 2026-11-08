@@ -12,6 +12,7 @@ import "./_env";
  */
 import { db } from "../src/lib/db";
 import { ensureCredentials, signInWithPassword, usernameFor } from "./_accounts";
+import { storedSentences } from "./_notifications";
 
 const APP = process.env.BETTER_AUTH_URL ?? "http://localhost:3000";
 const RAINBOW = "linear-gradient(135deg, #e4322f 0%, #f6c945 20%, #43aa8b 40%, #2787c9 60%, #7557c7 80%, #e4328c 100%)";
@@ -296,6 +297,16 @@ async function main() {
     await db.auditEvent.count({ where: { action: "catalog.material_availability_changed", subject: "ASA" } }) === 1);
   const empty = await (await client.go(`${APP}/upload`)).text();
   check("the upload page explains that nothing is available", empty.includes("has not listed any available material"));
+
+  // ------------------------------------------------------------------
+  // Whatever this suite caused, each notification it raised can be said from
+  // the key and values stored with it, and says in English exactly the
+  // sentence it stored (scripts/_notifications.ts).
+  section("each notification says, in English, what it stored");
+  const told = await storedSentences();
+  check(`every notification raised here has a key and values to say it from (${told.count}: ${told.kinds.join(", ")})`,
+        told.count > 0 && told.unusable.length === 0, told.unusable.join(" | "));
+  check("and says in English exactly the sentence stored with it", told.drifted.length === 0, told.drifted.join(" | "));
 
   section("teardown — restore the default catalogue");
   await db.story.deleteMany();

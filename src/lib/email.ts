@@ -3,7 +3,8 @@ import nodemailer from "nodemailer";
 
 import { isBuildPhase } from "@/lib/runtime";
 import { effectiveSettings, instanceLocale, senderHeader, type MailSender } from "@/lib/settings";
-import { catalogueFor, translatorFor, type Messages, type Translator } from "@/i18n/catalogue";
+import { catalogueFor, translatorFor, type Translator } from "@/i18n/catalogue";
+import { notificationText, type NotificationMessage } from "@/lib/notification-message";
 
 /**
  * Where mail goes, if anywhere:
@@ -309,58 +310,11 @@ export function passwordResetEmail(
 }
 
 /**
- * What a notification says, as a message key and its values rather than a
- * sentence — so that the Activity panel can store it in English today, and an
- * email can say it in the recipient's language.
- */
-export type NotificationKey = keyof Messages["notification"];
-
-/**
- * The values each notification takes. A JSON import types its strings as
- * `string`, so the placeholders cannot be read off en.json by the compiler;
- * this lists them, every key of the catalogue's `notification` group must be
- * here (`satisfies`), and `verify:queue` holds the list to en.json's
- * placeholders. A call that leaves a value out then fails the typecheck.
- */
-export const NOTIFICATION_VALUES = {
-  storyUploaded: ["actor", "title"],
-  storyImported: ["actor", "title"],
-  storyMoved: ["actor", "title", "status"],
-  storyDeclined: ["actor", "title"],
-  storyFlagged: ["actor", "title", "reason"],
-  storyFlagCleared: ["actor", "title"],
-  storyWithdrawn: ["actor", "ref", "title"],
-  storyRequeued: ["actor", "title"],
-  storyPriority: ["actor", "title", "priority"],
-  storyCommented: ["actor", "title"],
-  featureFiled: ["actor", "title"],
-  featureWithdrawn: ["actor", "ref", "title"],
-  featurePriority: ["actor", "title", "priority"],
-  featureMoved: ["actor", "title", "status"],
-  featureDeclined: ["actor", "title"],
-  featureCommented: ["actor", "title"],
-} as const satisfies Record<NotificationKey, readonly string[]>;
-
-export type NotificationMessage = {
-  [K in NotificationKey]: {
-    key: K;
-    values: Record<(typeof NOTIFICATION_VALUES)[K][number], string>;
-  };
-}[NotificationKey];
-
-export const notificationText = (t: Translator, message: NotificationMessage): string =>
-  // The values are a closed set per key, checked where each notification is
-  // raised; the catalogue's types cannot follow a key chosen at run time.
-  (t as unknown as (key: string, values: Record<string, string>) => string)(
-    `notification.${message.key}`,
-    message.values,
-  );
-
-/**
  * A notification, by mail.
  *
- * The same thing the Activity panel says, in the recipient's language, and a
- * way to the ticket. It is a copy, not the record: the panel has it whether or
+ * The same thing the Activity panel says, from the same key and values
+ * (src/lib/notification-message.ts), in the recipient's language, and a way
+ * to the ticket. It is a copy, not the record: the panel has it whether or
  * not this arrives, which is why a failed send is logged and nothing else.
  *
  * The values quote what people typed — a title, a reason — so they are escaped
