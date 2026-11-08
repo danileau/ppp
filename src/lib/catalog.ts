@@ -142,8 +142,9 @@ export const quantityText = (n: number) => `${n} ${n === 1 ? "print" : "prints"}
  * `relativeTimeVoice()` in src/i18n/server.ts.
  *
  * Only what is on the catalogue passes a voice — so far the header's Activity
- * menu. Every other caller is a page still written in English, /me's list of
- * orders included, and calls this without one, so a date there stays English
+ * menu and the print-request track (the rail, a ticket, the pass). Every other
+ * caller is a page still written in English, /me's list of orders and the
+ * history included, and calls this without one, so a date there stays English
  * beside the English around it until that page moves onto the catalogue
  * (docs/i18n.md). With no voice, or an English one, the output is exactly what
  * it was before languages existed.

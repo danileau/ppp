@@ -333,5 +333,235 @@
       "tagUnset": "non renseignée",
       "howToChange": "Pour changer l’un d’eux, modifiez <mono>.env.docker</mono> sur l’hôte et recréez la pile."
     }
+  },
+  "ticket": {
+    "status": {
+      "Requested": "Demandé",
+      "Accepted": "Accepté",
+      "Printing": "En impression",
+      "Delivery": "À remettre",
+      "Done": "Terminé",
+      "Declined": "Refusé"
+    },
+    "priority": {
+      "low": "Basse",
+      "medium": "Normale",
+      "high": "Haute"
+    },
+    "quantity": "{count, plural, one {# exemplaire} other {# exemplaires}}",
+    "needsALook": "à regarder",
+    "onTheBed": "sur le plateau",
+    "sent": "Commande passée · on a prévenu {owner}"
+  },
+  "units": {
+    "bytes": {
+      "b": "{size} o",
+      "kb": "{size} Ko",
+      "mb": "{size} Mo"
+    }
+  },
+  "board": {
+    "kicker": {
+      "owner": "Vue d’ensemble · tous les tickets, avec qui les a demandés",
+      "member": "Entre vous et {owner}"
+    },
+    "title": "Le carnet de commandes",
+    "lead": {
+      "owner": "Tous les tickets du groupe, où qu’ils en soient sur le rail. Ouvrez-en un pour voir ce qui a été demandé.",
+      "member": "Chaque demande est un ticket sur le rail. Seuls {owner} et vous voyez les vôtres — ceux des autres restent les leurs."
+    },
+    "order": "Commander une impression",
+    "rail": {
+      "Requested": "attend un oui",
+      "Accepted": "dans la file",
+      "Printing": "sur le plateau",
+      "Delivery": "venez le chercher"
+    },
+    "emptyColumn": "{note} — rien ici",
+    "footer": {
+      "owner": "Le rail porte ce qui avance encore. <link>La caisse</link> : tout y est, refus compris.",
+      "member": "Le rail porte ce qui avance encore. <link>Mes commandes</link> : tout y est, refus compris."
+    },
+    "empty": {
+      "title": {
+        "owner": "Personne n’a encore rien commandé.",
+        "member": "Pas encore de demande."
+      },
+      "body": {
+        "owner": "Quand quelqu’un du groupe envoie un modèle, il arrive sur le rail et vous recevez une notification.",
+        "member": "Déposez un .stl ou un .3mf : il apparaît ici, en ticket que {owner} pourra traiter."
+      }
+    }
+  },
+  "story": {
+    "back": "← Retour au rail",
+    "dimsUnknown": "dimensions inconnues",
+    "importedFrom": "Importé depuis <link>{source} ↗</link>",
+    "flagged": "signalé",
+    "flaggedWith": "signalé : {reason}",
+    "facts": {
+      "askedBy": "Demandé par",
+      "quantity": "Quantité",
+      "priority": "Priorité",
+      "material": "Matière",
+      "colour": "Couleur souhaitée",
+      "onOffer": "Pourboire",
+      "modelPage": "Page du modèle"
+    },
+    "changePriority": "Changer la priorité",
+    "set": "Valider",
+    "printSettings": "Réglages d’impression",
+    "whereItsAt": "Où il en est",
+    "declinedAgo": "Celui-ci a été refusé {ago}.",
+    "step": {
+      "now": "en cours",
+      "cleared": "fait",
+      "waiting": "à venir"
+    }
+  },
+  "ownerControls": {
+    "needsYes": "Celui-ci attend un oui",
+    "moveAlong": "Le faire avancer",
+    "declined": "Refusé — plus rien à faire",
+    "accept": "Accepter",
+    "moveTo": "{status, select, Accepted {Accepter le ticket} Printing {Lancer l’impression} Delivery {Prêt à remettre} Done {Marquer comme remis} other {Passer à {status}}}",
+    "changeFlag": "Modifier le signalement",
+    "flag": "Signaler un souci",
+    "flagReason": "Ce qui ne va pas avec le modèle",
+    "flagPlaceholder": "parois trop fines à deux endroits",
+    "flagIt": "Signaler",
+    "clearFlag": "Lever le signalement",
+    "decline": "Refuser",
+    "declineConfirm": "Refuser ce ticket ? C’est définitif.",
+    "declineYes": "Oui, refuser"
+  },
+  "conversation": {
+    "title": "On en parle",
+    "empty": "Rien de dit pour l’instant",
+    "byline": "{name} · {ago}",
+    "bylineOwner": "{name} · aux fourneaux · {ago}",
+    "label": "Ajouter à la conversation",
+    "placeholder": {
+      "owner": "Une question, ou ce que vous avez changé…",
+      "member": "Répondre à {owner}…"
+    },
+    "send": "Envoyer"
+  },
+  "withdraw": {
+    "summary": "Retirer cette demande",
+    "body": "Supprime {ref} pour de bon — le ticket, tout ce qui s’y est dit, et le fichier du modèle lui-même. Rien ne s’annule : pour revenir en arrière, il faudra le renvoyer.",
+    "confirm": "Oui, le retirer"
+  },
+  "requeue": {
+    "link": "Réimprimer {ref}",
+    "hint": "Ouvre une nouvelle demande avec le même fichier — sans le renvoyer. Vous pouvez d’abord changer la matière, la couleur, la quantité et les réglages."
+  },
+  "download": {
+    "link": "Télécharger {ref}",
+    "hint": "{filename} — le fichier tel qu’il a été envoyé."
+  },
+  "slicer": {
+    "openIn": "Ouvrir dans {slicer}",
+    "send": "Envoyer {ref} au trancheur",
+    "help": "Ouvre {slicer} sur <strong>cette</strong> machine. Il faut l’assistant, à installer une fois — voyez <setup>la mise en place</setup>. Sans lui, rien ne se passe : le téléchargement juste à côté marche partout."
+  },
+  "viewer": {
+    "aria": "Vue 3D de {filename}. Faites glisser pour la tourner.",
+    "ariaDims": "Vue 3D de {filename}, {dims}. Faites glisser pour la tourner.",
+    "warming": "Le plateau chauffe…",
+    "noPreview": "Pas d’aperçu pour celui-ci",
+    "fileFine": "{message} Le fichier lui-même va bien — les mesures ci-dessous en ont été tirées à l’envoi.",
+    "dragHint": "glissez pour tourner · {filename}",
+    "problem": {
+      "notAvailable": "Ce modèle n’est pas disponible.",
+      "notFetched": "Le modèle n’a pas pu être récupéré.",
+      "notDisplayed": "Ce modèle n’a pas pu être affiché."
+    }
+  },
+  "modelTooLarge": {
+    "kicker": "Pas d’aperçu",
+    "title": "Celui-ci est trop gros pour tourner dans un navigateur",
+    "body": "L’aperçu télécharge le modèle entier et en reconstruit chaque triangle sur cette machine. À {size}, c’est un long téléchargement et un onglet qui ne répond plus : il n’est donc pas lancé.",
+    "browserHandles": "Un navigateur tient",
+    "thisModel": "Ce modèle",
+    "nothingWrong": "Le fichier n’a aucun problème. Il est stocké en entier et s’imprimera exactement comme prévu. <strong>Télécharger</strong> et <strong>Ouvrir dans {slicer}</strong> marchent tous les deux — un trancheur est fait pour des maillages de cette taille, pas un navigateur."
+  },
+  "queue": {
+    "kicker": "Côté imprimante · la machine près de la fenêtre",
+    "title": "Le passe de {owner}",
+    "waiting": "{count, plural, one {# ticket attend} other {# tickets attendent}} un oui.",
+    "nothingWaiting": "Rien en attente. Profitez du calme.",
+    "waitingOnYou": "À vous de dire oui",
+    "wish": "{quantity} · {material} · {colour} · pourboire : {tip}",
+    "rest": "Le reste de la file",
+    "nothingOnTheGo": "Rien sur le feu."
+  },
+  "upload": {
+    "kicker": "Nouvelle commande",
+    "lead": "Déposez un <mono>.stl</mono> ou un <mono>.3mf</mono>. {owner} reçoit une notification, et votre commande monte sur le rail en ticket que vous pouvez suivre.",
+    "noCatalog": "La personne qui s’occupe de l’imprimante n’a encore proposé aucune combinaison de matière et de couleur.",
+    "again": {
+      "kicker": "Réimprimer {ref}",
+      "title": "On remet ça ?",
+      "lead": "Ceci ouvre une nouvelle demande à partir du fichier de {ref}. Elle reprend ce que vous aviez demandé la dernière fois — changez ce qui doit l’être. {ref} lui-même reste tel quel."
+    },
+    "form": {
+      "badExtension": "Seuls les fichiers .stl et .3mf s’impriment ici.",
+      "tooLarge": "Ce fichier fait {size} — la limite est de {limit}.",
+      "notALink": "Ce n’est pas un lien vers un modèle sur {sources}.",
+      "failed": "Ça n’est pas passé. Réessayez.",
+      "dropped": "La connexion a été coupée. Réessayez.",
+      "droppedMidUpload": "La connexion a été coupée pendant l’envoi.",
+      "sameFile": "Même fichier que {ref} — rien à renvoyer",
+      "sameFileHint": "{size} · changez ce que vous voulez ci-dessous, ou envoyez-la telle quelle",
+      "gone": "{count, plural, one {{what} n’est plus à la carte, alors on a mis quelque chose qui l’est.} other {{what} ne sont plus à la carte, alors on a mis ce qui l’est.}} Vérifiez avant d’envoyer.",
+      "materialIn": "{material} en {colour}",
+      "quoted": "« {tip} »",
+      "drop": "Déposez votre .stl ou .3mf ici",
+      "uploading": "Envoi… {percent} %",
+      "checkedOnSend": "{size} · vérifié par le serveur à l’envoi",
+      "orChoose": "ou cliquez pour choisir un fichier · {max} maximum",
+      "pasteLink": "Ou collez un lien {sources}",
+      "looking": "Recherche…",
+      "findFiles": "Trouver les fichiers",
+      "by": "par {author}",
+      "noPrintable": "Ce modèle ne contient ni .stl ni .3mf : rien à imprimer ici.",
+      "whichFile": "Quel fichier imprimer",
+      "over": "plus de {max}",
+      "onePerRequest": "Un fichier par demande",
+      "otherFiles": "{count, plural, one {# autre fichier ne peut pas être imprimé ici} other {# autres fichiers ne peuvent pas être imprimés ici}}",
+      "fetchedOnSend": "récupéré et vérifié par le serveur à l’envoi",
+      "whatIsIt": "Qu’est-ce que c’est ?",
+      "modelPageLabel": "Lien vers la page du modèle (facultatif)",
+      "titlePlaceholder": "Crochet pour le bras de l’écran",
+      "materialLabel": "La matière souhaitée",
+      "materialAria": "Matière",
+      "howMany": "Combien vous en faut-il ?",
+      "quantityAria": "Quantité",
+      "typeNumber": "ou tapez un nombre",
+      "howMuch": "C’est pressé ?",
+      "priorityAria": "Priorité",
+      "priorityHint": "{owner} voit d’abord les urgentes. Vous pourrez la changer plus tard.",
+      "colour": "La couleur espérée",
+      "colourAria": "Filament {colour}",
+      "colourHint": "{owner} confirme ce qu’il y a vraiment sur la bobine.",
+      "tipTitle": "Et pour {owner}, ce sera ?",
+      "tipLead": "Facultatif. Personne ne compte. {owner} compte un peu.",
+      "prefers": "★ {owner} préfère en ce moment : {list}",
+      "preferredAria": "préféré",
+      "preferredTitle": "Préféré",
+      "noteLabel": "Ce que {owner} devrait savoir",
+      "notePlaceholder": "Pas pressé — doit résister à quelques tractions.",
+      "settingsLabel": "Réglages d’impression (facultatif)",
+      "settingsPlaceholder": "Des réglages de trancheur précis : hauteur de couche, remplissage, supports, températures…",
+      "settingsHint": "Fourni avec certains fichiers — ça vous épargne un aller-retour de messages avec {owner}.",
+      "sending": "Envoi…",
+      "fetching": "Récupération…",
+      "sendingPercent": "Envoi… {percent} %",
+      "sendAgain": "La renvoyer à {owner}",
+      "send": "L’envoyer à {owner}",
+      "cancel": "Annuler",
+      "pickFile": "Choisissez un fichier pour continuer."
+    }
   }
 }

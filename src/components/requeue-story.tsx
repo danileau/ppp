@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { getTranslations } from "next-intl/server";
 
 /**
  * "Print this one again." (FRR-102)
@@ -12,8 +13,13 @@ import Link from "next/link";
  * filled in with the old wish, because the second print is rarely meant to be
  * identical to the first. Nothing is created until that form is sent, and the
  * original is left exactly as it was.
+ *
+ * The ticket's button reads `requeue` in messages/. The compact one is the
+ * History view's, and keeps its English until that page moves onto the
+ * catalogue: a French button in an English list would be one word translated
+ * on a page that is not.
  */
-export function RequeueStory({
+export async function RequeueStory({
   storyId,
   label,
   compact = false,
@@ -27,6 +33,7 @@ export function RequeueStory({
   const href = `/story/${storyId}/again`;
 
   if (compact) {
+    // History's, in English with the rest of that page (see above).
     return (
       <Link
         href={href}
@@ -40,6 +47,7 @@ export function RequeueStory({
     );
   }
 
+  const t = await getTranslations("requeue");
   return (
     <div className="mt-[17.6px]">
       <Link
@@ -48,11 +56,10 @@ export function RequeueStory({
       >
         {/* A plain refresh wedge, not a brand mark. */}
         <span aria-hidden className="font-mono text-[15px] leading-none">↻</span>
-        Print {label} again
+        {t("link", { ref: label })}
       </Link>
       <p className="m-0 mt-[6px] font-mono text-[11px] leading-[1.5] text-ink-3">
-        Opens a fresh request from the same file — no re-upload. You can change
-        the material, colour, quantity and settings first.
+        {t("hint")}
       </p>
     </div>
   );

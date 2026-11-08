@@ -715,6 +715,26 @@ async function main() {
   const HEADER_ONLY = ["header.account.signOut", "header.activity.markAllRead", ...OWNER_ONLY];
   const OWNER_NAV = ["pass", "rail", "books", "materials", "byPerson", "benefits", "guestList", "audit"].map((k) => `header.nav.${k}`);
   const MEMBER_NAV = ["rail", "orderUp", "myOrders", "history", "featureRequests"].map((k) => `header.nav.${k}`);
+  // The owner's words on the print-request track, read off the catalogue
+  // rather than listed: everything under `queue` (the pass) and
+  // `ownerControls` (their panel on a ticket), and every `….owner` line the
+  // rail and a ticket's conversation pick for the owner — the convention the
+  // header's `feedTitle.owner` and `role.owner` already follow. Only those a
+  // page could contain as they stand: a message with an argument or a tag is
+  // a template, not text. Matched as whole words, so "Decline" is not found
+  // in "Declined".
+  const leavesOf = (path: string): string[] => {
+    const node = at(catalogue("en"), path);
+    return node && typeof node === "object" ? Object.keys(node).flatMap((k) => leavesOf(`${path}.${k}`)) : [path];
+  };
+  const TRACK_OWNER_ONLY = [
+    ...leavesOf("queue"),
+    ...leavesOf("ownerControls"),
+    ...[...leavesOf("board"), ...leavesOf("conversation")].filter((k) => k.endsWith(".owner")),
+  ];
+  const readable = (code: string, key: string) => !/[{<]/.test(words(code, key));
+  const appears = (source: string, text: string) =>
+    new RegExp(`(?<![\\p{L}\\p{N}])${text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\p{L}\\p{N}])`, "u").test(source);
   const missingWords = (code: string, text: string, keys: string[]) => keys.filter((k) => !text.includes(words(code, k)));
   const leakedWords = (code: string, html: string, keys: string[]) => keys.filter((k) => html.includes(words(code, k)));
   check("messages/ holds English, the source", CODES.includes("en"), CODES.join(", "));
@@ -733,6 +753,182 @@ async function main() {
   const aylaRow = await db.user.findUniqueOrThrow({ where: { email: AYLA } });
   const board = async (acceptLanguage: string) =>
     (await member.go(`${APP}/board`, { headers: { "accept-language": acceptLanguage } })).text();
+
+  // The print-request track — the request form, the rail, a ticket, "Print
+  // again", and the pass — reads its words from messages/ too. One ticket of
+  // hers to look at, filed three hours ago so its time reads the same on
+  // every request of this section; deleted again at the end of it.
+  const trackStory = await db.story.create({
+    data: {
+      title: "Language suite: a bracket", uploaderId: aylaRow.id,
+      material: "PETG", colorName: "Slate", colorHex: "#4a5d78", tip: "A beer",
+      quantity: 1, filename: "part.stl", fileSize: 1234, mimeType: "model/stl",
+      storageKey: "language-suite", dims: "10 × 10 × 10 mm",
+      createdAt: new Date(Date.now() - 3 * 3_600_000),
+    },
+  });
+  // Two more, for the lines a fresh request does not draw: one accepted and
+  // flagged (a row on the rest of the pass, a flag, "Move to …"), one declined
+  // and too large to preview (the notice that replaces the viewer, and the
+  // time it was declined).
+  const flaggedStory = await db.story.create({
+    data: {
+      title: "Language suite: a flagged clip", uploaderId: aylaRow.id, status: "Accepted",
+      flagged: true, flagReason: "thin walls in two spots",
+      material: "PETG", colorName: "Slate", colorHex: "#4a5d78", tip: "A beer",
+      quantity: 2, filename: "flagged.stl", fileSize: 1234, mimeType: "model/stl",
+      storageKey: "language-suite-flagged", dims: "10 × 10 × 10 mm",
+      createdAt: new Date(Date.now() - 3 * 3_600_000),
+    },
+  });
+  const bigStory = await db.story.create({
+    data: {
+      title: "Language suite: a scanned bust", uploaderId: aylaRow.id, status: "Declined",
+      material: "PETG", colorName: "Slate", colorHex: "#4a5d78", tip: "A beer",
+      quantity: 1, filename: "bust.stl", fileSize: 180 * 1024 * 1024, mimeType: "model/stl",
+      storageKey: "language-suite-big", dims: "90 × 90 × 140 mm",
+      createdAt: new Date(Date.now() - 3 * 3_600_000), updatedAt: new Date(Date.now() - 3 * 3_600_000),
+    },
+  });
+  const trackRef = `PPP-${100 + trackStory.id}`;
+  const printer = admin.name.trim().split(/\s+/)[0]!;
+  const asMember = async (path: string, acceptLanguage?: string) =>
+    (await member.go(`${APP}${path}`, { headers: acceptLanguage ? { "accept-language": acceptLanguage } : {} })).text();
+  const asOwner = async (path: string, acceptLanguage?: string) =>
+    (await ownerIn.go(`${APP}${path}`, { headers: acceptLanguage ? { "accept-language": acceptLanguage } : {} })).text();
+  const waitingCount = await db.story.count({ where: { status: "Requested" } });
+  // English, word for word, as these pages wrote it before they read a
+  // catalogue — every sentence with its names and numbers in place, since a
+  // word that moved inside a sentence is a change too.
+  const ENGLISH_TRACK: Array<[string, () => Promise<string>, string[]]> = [
+    ["the rail, a member's", () => asMember("/board"), [
+      `Private to you and ${printer}`, "The backlog",
+      `Every request is a ticket on the rail. Only you and ${printer} see yours — other people's stay theirs.`,
+      "Order a print", "Requested", "Accepted", "Printing", "Delivery",
+      "on the bed — nothing here", "come and get it — nothing here", "3 hours ago", "needs a look",
+      "The rail carries what is still moving. My orders has everything, declined included.",
+    ]],
+    ["the rail, the owner's", () => asOwner("/board"), [
+      "Admin view · every ticket, with who asked", "The backlog",
+      "Every ticket from the group, wherever it sits on the rail. Open one to see what was asked for.",
+      "Order a print", "Requested", "Accepted", "on the bed — nothing here", "come and get it — nothing here",
+      `${aylaRow.name} · 3 hours ago`, "needs a look",
+      "The rail carries what is still moving. The books has everything, declined included.",
+    ]],
+    ["the request form", () => asMember("/upload"), [
+      "New order", "Pretty please print",
+      // The two extensions are set in the typewriter face, so the text reads
+      // with a space where each <span> closes: ".3mf ." is ".3mf." on screen.
+      `Drop an .stl or .3mf . ${printer} gets a ping, and your order goes up on the rail as a ticket you can follow.`,
+      "Drop your .stl or .3mf here", "or click to choose a file · 250.0 MB max", "What is it?",
+      "Material you’d like", "How many do you need?", "or type a number", "How much does it matter?",
+      "Low", "Medium", "High", `${printer} sees the urgent ones first. You can change it later.`,
+      "Colour you’re hoping for", `${printer} confirms what’s actually on the spool.`,
+      `And what’s in it for ${printer}?`, `Optional. Nobody is counting. ${printer} is counting a little.`,
+      `Anything ${printer} should know`, "Print settings (optional)",
+      `Comes with some files — saves a round of messages with ${printer}.`, `Send it to ${printer}`, "Cancel",
+      "Pick a file to continue.",
+    ]],
+    ["a member's ticket", () => asMember(`/story/${trackStory.id}`), [
+      "← Back to the rail", "Warming up the plate…", "10 × 10 × 10 mm", "1.2 KB", `Download ${trackRef}`,
+      "part.stl — the file exactly as it was uploaded.", "Open in PrusaSlicer", `Send ${trackRef} to the slicer`,
+      "Talk it over", "Nothing said yet", "Send", "Requested", "Asked by", "Quantity", "1 print", "Priority",
+      "Medium", "Material", "Colour wish", "On offer", "Change priority", "Set", "Where it’s at", "now", "waiting",
+      "Withdraw this request",
+      `Removes ${trackRef} for good — the ticket, anything said on it, and the model file itself. There is no undo, and re-uploading is the only way back.`,
+      "Yes, withdraw it", `Print ${trackRef} again`,
+      "Opens a fresh request from the same file — no re-upload. You can change the material, colour, quantity and settings first.",
+    ]],
+    ["printing a ticket again", () => asMember(`/story/${trackStory.id}/again`), [
+      `Print ${trackRef} again`, "Same again?",
+      `This opens a fresh request from the file on ${trackRef}. It starts as you asked for it last time — change whatever should be different. ${trackRef} itself stays exactly as it is.`,
+      `Same file as ${trackRef} — no re-upload`, "1.2 KB · change anything below, or send it as it was",
+      `Send it to ${printer} again`,
+    ]],
+    ["the pass", () => asOwner("/queue"), [
+      "Printer view · the machine by the window", `${printer}’s queue`,
+      `${waitingCount} ${waitingCount === 1 ? "ticket is" : "tickets are"} waiting for a yes.`, "Waiting on you",
+      "1 print · PETG · Slate · offers A beer", "Accept it", "Flag the model", "What is wrong with the model",
+      "Flag it", "Decline", "Decline this one? It cannot be undone.", "Yes, decline", "Rest of the queue",
+      `flagged.stl · ${aylaRow.name} · 3 hours ago`, "Accepted", "needs a look", "Move to Printing",
+      "Change the flag", "Clear the flag",
+    ]],
+    ["the owner's copy of the ticket", () => asOwner(`/story/${trackStory.id}`), [
+      "This one needs a yes", "Accept it", "Flag the model", "Decline", aylaRow.name, "Talk it over",
+    ]],
+    ["a flagged ticket, hers and the owner's", async () => (await asMember(`/story/${flaggedStory.id}`)) + (await asOwner(`/story/${flaggedStory.id}`)), [
+      "flagged: thin walls in two spots", "2 prints", "cleared", "now", "waiting",
+      "Move it along", "Move to Printing", "Change the flag", "Clear the flag",
+    ]],
+    ["a declined ticket too large to preview, hers and the owner's", async () => (await asMember(`/story/${bigStory.id}`)) + (await asOwner(`/story/${bigStory.id}`)), [
+      "Preview skipped", "This one is too big to spin in a browser",
+      "The viewer downloads the whole model and rebuilds every triangle of it on this machine. At 180.0 MB that is a long download and a tab that stops answering, so it is not started.",
+      "A browser handles", "50.0 MB", "This model", "180.0 MB · 3.6×",
+      "Nothing is wrong with the file. It is stored whole and it prints exactly as it would have. Download and Open in PrusaSlicer both work on it — a slicer is built for meshes this size and a browser is not.",
+      "Declined", "This one was declined 3 hours ago.", "Move it along", "Declined — nothing further",
+    ]],
+  ];
+  for (const [what, load, english] of ENGLISH_TRACK) {
+    const page = await load();
+    const text = visibleText(page);
+    const missing = english.filter((s) => !text.includes(s));
+    check(`${what}: with no Accept-Language, English word for word`, missing.length === 0,
+          `missing: ${missing.join(" | ")}`);
+  }
+  // The pass with nothing waiting, when hers is the only request: moved on
+  // for one look, and back.
+  if (waitingCount === 1) {
+    await db.story.update({ where: { id: trackStory.id }, data: { status: "Accepted" } });
+    const quiet = visibleText(await asOwner("/queue"));
+    await db.story.update({ where: { id: trackStory.id }, data: { status: "Requested" } });
+    check("the pass with nothing waiting: English word for word", quiet.includes("Nothing waiting. Enjoy the quiet."));
+  } else {
+    console.info(`  skip  ${waitingCount} requests are waiting, so the pass cannot be seen empty here`);
+  }
+  // A count in English reads as String() wrote it before the catalogue —
+  // "1000 prints", never "1,000 prints" — which is why English's plurals say
+  // {count} where a translation may say # (Intl's "1 000" is right in French).
+  // Rendered here, in process, against the code each message replaced.
+  const { createTranslator } = await import("next-intl");
+  const { quantityText } = await import("../src/lib/catalog");
+  const english = createTranslator({ locale: "en", messages: catalogue("en") as never }) as unknown as
+    (key: string, values: { count: number }) => string;
+  const OLD_COUNTS: Array<[string, (n: number) => string]> = [
+    ["ticket.quantity", quantityText],
+    ["queue.waiting", (n) => `${n} ${n === 1 ? "ticket is" : "tickets are"} waiting for a yes.`],
+    ["upload.form.otherFiles", (n) => `${n} other ${n === 1 ? "file" : "files"} there cannot be printed here`],
+  ];
+  const countsDiffer = OLD_COUNTS.flatMap(([key, old]) =>
+    [0, 1, 2, 999, 1000, 12345]
+      .filter((n) => english(key, { count: n }) !== old(n))
+      .map((n) => `${key} at ${n}: "${english(key, { count: n })}" against "${old(n)}"`));
+  check("English counts read exactly as before, thousands included (\"1000 prints\")",
+        countsDiffer.length === 0, countsDiffer.join(" | "));
+  // What the browser fills in by itself — placeholders and labels — is in
+  // attributes, not in the text.
+  const memberTicket = unescapeHtml(await asMember(`/story/${trackStory.id}`));
+  const ownerTicket = unescapeHtml(await asOwner(`/story/${trackStory.id}`));
+  check("and in its attributes: the member's reply box names the owner, the owner's asks a question",
+        memberTicket.includes(`placeholder="Reply to ${printer}…"`) &&
+          ownerTicket.includes('placeholder="Ask a question, or say what you changed…"') &&
+          memberTicket.includes('aria-label="3D view of part.stl, 10 × 10 × 10 mm. Drag to rotate."'));
+  const form = unescapeHtml(await asMember("/upload"));
+  check("…and the form's: its placeholders and the names of its choices",
+        ['placeholder="Hook for the monitor arm"', 'placeholder="No rush — needs to survive a bit of pulling."',
+         'placeholder="Any specific slicer settings: layer height, infill, supports, temps…"',
+         'aria-label="Material"', 'aria-label="Quantity"', 'aria-label="Priority"', 'filament"']
+          .every((s) => form.includes(s)));
+  for (const header of ["en-GB,en;q=0.9", "x-klingon"]) {
+    const same = await Promise.all([
+      asMember("/board", header), asMember("/upload", header), asMember(`/story/${trackStory.id}`, header), asOwner("/queue", header),
+    ]);
+    const plainTrack = await Promise.all([
+      asMember("/board"), asMember("/upload"), asMember(`/story/${trackStory.id}`), asOwner("/queue"),
+    ]);
+    const differ = same.findIndex((page, i) => visibleText(page) !== visibleText(plainTrack[i]!) || htmlLang(page) !== "en");
+    check(`Accept-Language "${header}": the rail, the form, a ticket and the pass read exactly the same English`,
+          differ < 0, differ < 0 ? "" : firstDifference(visibleText(plainTrack[differ]!), visibleText(same[differ]!)));
+  }
   // Two items in her Activity menu, for the times the header writes beside
   // them: one from three hours ago, one from just now. The menu opens on the
   // client, so the strings are in the page's payload rather than its text.
@@ -794,6 +990,41 @@ async function main() {
     check(`[${code}] and the owner's words in it are nowhere in the member's page source`,
           memberLeaks.length === 0, memberLeaks.map((k) => `${k} "${words(code, k)}"`).join(", "));
 
+    // The print-request track, for the member who chose the language: the
+    // rail, her ticket and the form, each with words read from the file —
+    // the viewer's and the form's drawn by client components, so these also
+    // show that their screens sent them their groups. And in the source of
+    // each, none of the pass's words or the owner's controls, nor a line
+    // the server says only to the owner: those are never in a client group.
+    const trackPages: Array<[string, string, string[]]> = [
+      ["the rail", chosen, ["board.title", "board.order", "ticket.status.Requested", "ticket.status.Printing"]],
+      ["her ticket", await asMember(`/story/${trackStory.id}`, other), [
+        "story.back", "story.whereItsAt", "story.facts.askedBy", "ticket.status.Requested", "ticket.priority.medium",
+        "conversation.title", "withdraw.summary", "requeue.hint", "viewer.warming",
+      ]],
+      ["the request form", await asMember("/upload", other), [
+        "upload.kicker", "upload.form.whatIsIt", "upload.form.howMany", "upload.form.typeNumber", "ticket.priority.high",
+      ]],
+    ];
+    for (const [what, page, keys] of trackPages) {
+      const missing = missingWords(code, visibleText(page), keys);
+      check(`[${code}] ${what} is in it too`, htmlLang(page) === code && missing.length === 0,
+            `lang=${htmlLang(page)}; missing ${missing.map((k) => `${k} "${words(code, k)}"`).join(", ")}`);
+      const source = unescapeHtml(page).replace(/\s+/g, " ");
+      // Never a check of nothing: English has some twenty such lines, the
+      // owner's controls thirteen of them.
+      const lookedFor = TRACK_OWNER_ONLY.filter((k) => readable(code, k));
+      const leaks = lookedFor.filter((k) => appears(source, words(code, k)));
+      check(`[${code}] …and its source carries none of the pass's or the owner's words in it (${lookedFor.length} looked for)`,
+            lookedFor.length >= 10 && leaks.length === 0, leaks.map((k) => `${k} "${words(code, k)}"`).join(", "));
+    }
+    const passMissing = missingWords(code, visibleText(ownerPage), [
+      "queue.kicker", "queue.waitingOnYou", "queue.rest", "ownerControls.accept", "ownerControls.decline",
+      "ticket.priority.medium",
+    ]);
+    check(`[${code}] the pass is in it as well, for the owner whose browser asks for it`, passMissing.length === 0,
+          passMissing.map((k) => `${k} "${words(code, k)}"`).join(", "));
+
     // A language saved and since removed — here, one there never was.
     await db.user.update({ where: { id: aylaRow.id }, data: { preferredLocale: "qaa" } });
     const passedOver = await board(code);
@@ -802,6 +1033,7 @@ async function main() {
   }
   await db.user.update({ where: { id: aylaRow.id }, data: { preferredLocale: null } });
   await db.notification.deleteMany({ where: { recipientId: aylaRow.id, text: TIMED } });
+  await db.story.deleteMany({ where: { id: { in: [trackStory.id, flaggedStory.id, bigStory.id] } } });
 
   // The picker on /me: the files, each in its own name, and nothing else.
   const mePage = async () => (await member.go(`${APP}/me`)).text();
