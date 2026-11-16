@@ -50,9 +50,23 @@ import { DIR_MODE, FILE_MODE } from "@/lib/storage-layout";
 export function storageKeyFor(extension: string): string {
   const now = new Date();
   const yyyymm = `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, "0")}`;
-  const ext = extension === ".3mf" ? "3mf" : "stl";
+  // Only the formats the validator accepts. This used to store everything
+  // that was not `.3mf` as `.stl`, which was right while there were two
+  // formats. With a third it would file an OBJ on disk as `.stl`, and what
+  // goes by the stored name would read it as the wrong format:
+  // `migrate:storage --verify-only` for one, and anybody restoring a backup.
+  // Every caller passes the extension of a name `inspectModel` accepted, so
+  // anything else is a bug, and it is said so rather than guessed at.
+  const ext = STORED_EXTENSIONS.get(extension);
+  if (!ext) throw new Error(`no storage key for a ${JSON.stringify(extension)} file`);
   return `models/${yyyymm}/${randomUUID()}.${ext}`;
 }
+
+const STORED_EXTENSIONS = new Map([
+  [".stl", "stl"],
+  [".3mf", "3mf"],
+  [".obj", "obj"],
+]);
 
 /**
  * A key resolved under ROOT, or a refusal.
@@ -152,4 +166,5 @@ export async function copyModel(srcKey: string, destKey: string): Promise<void> 
 export const MIME_FOR: Record<string, string> = {
   ".stl": "model/stl",
   ".3mf": "model/3mf",
+  ".obj": "model/obj",
 };

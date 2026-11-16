@@ -146,6 +146,24 @@ function stlOfSize(mb: number): Uint8Array {
   return buf;
 }
 
+/**
+ * The same box as an OBJ, as an exporter writes one: a header comment, a
+ * material library that is not there, an object name, and quads.
+ */
+function objBox(x: number, y: number, z: number): Uint8Array {
+  const p = [
+    [0, 0, 0], [x, 0, 0], [x, y, 0], [0, y, 0],
+    [0, 0, z], [x, 0, z], [x, y, z], [0, y, z],
+  ];
+  const quads = [[1, 4, 3, 2], [5, 6, 7, 8], [1, 2, 6, 5], [2, 3, 7, 6], [3, 4, 8, 7], [4, 1, 5, 8]];
+  return new TextEncoder().encode(
+    "# verify:upload\nmtllib corner-bracket.mtl\no Bracket\n" +
+      p.map((v) => `v ${v.join(" ")}\n`).join("") +
+      "usemtl Material\n" +
+      quads.map((q) => `f ${q.join(" ")}\n`).join(""),
+  );
+}
+
 function upload(b: Browser, filename: string, bytes: Uint8Array, fields: Record<string, string> = {}) {
   const form = new FormData();
   form.set("file", new File([bytes as BlobPart], filename));
@@ -308,6 +326,9 @@ async function main() {
       new TextEncoder().encode("<!DOCTYPE html><script>alert(1)</script>"), 422],
     ["a .exe", "tool.exe", binaryStl(10, 10, 10), 422],
     ["an empty file", "empty.stl", new Uint8Array(0), 422],
+    ["an STL renamed .obj", "hook.obj", binaryStl(10, 10, 10), 422],
+    ["a text file named .obj", "notes.obj",
+      new TextEncoder().encode("v 1 2 3\nplease print this\n"), 422],
   ];
   for (const [label, name, bytes, expected] of cases) {
     const r = await upload(aylaB, name, bytes);
@@ -510,6 +531,47 @@ async function main() {
         del.status === 200 && (await db.story.count({ where: { id: newId } })) === 0,
         `status ${del.status}`);
   check("and the original's file is still in storage afterwards", await fileExists(beforeKey));
+
+  section("an OBJ goes the same way as an STL");
+
+  // Text, quads, a material library that points nowhere: the shape an
+  // exporter writes. Sent with no title, so the default title is checked too.
+  const obj = objBox(30, 20, 10);
+  const objRes = await upload(aylaB, "corner-bracket.obj", obj, { title: "" });
+  check("an OBJ upload is accepted", objRes.status === 200,
+        `status ${objRes.status} ${(await objRes.clone().text()).slice(0, 140)}`);
+  const objStory = await db.story.findFirst({ where: { filename: "corner-bracket.obj" } });
+  check("its dimensions were measured from the mesh", objStory?.dims === "30 × 20 × 10 mm", objStory?.dims ?? "");
+  check("its title defaults to the name without the extension",
+        objStory?.title === "corner-bracket", objStory?.title ?? "");
+  check("it is stored under a .obj key, named for what it is",
+        /^models\/\d{4}-\d{2}\/[0-9a-f-]{36}\.obj$/.test(objStory?.storageKey ?? ""), objStory?.storageKey ?? "");
+  check("with the OBJ media type", objStory?.mimeType === "model/obj", objStory?.mimeType ?? "");
+  check("and the format is on the audit trail",
+        (await db.auditEvent.findMany({ where: { action: "story.created" } })).some((e) => {
+          const detail = e.detail as { filename?: string; format?: string } | null;
+          return detail?.filename === "corner-bracket.obj" && detail.format === "obj";
+        }));
+
+  const objFetch = await aylaB.raw(`${APP}/api/models/${objStory!.id}`);
+  const objBack = new Uint8Array(await objFetch.arrayBuffer());
+  check("it comes back byte for byte, as model/obj, as an attachment",
+        objFetch.status === 200 && Buffer.from(objBack).equals(Buffer.from(obj)) &&
+        objFetch.headers.get("content-type") === "model/obj" &&
+        (objFetch.headers.get("content-disposition") ?? "").startsWith("attachment"),
+        `status ${objFetch.status} ${objFetch.headers.get("content-type")} ${objBack.length}/${obj.length} bytes`);
+
+  // Print again copies the file under a new key, and the key's extension comes
+  // from the filename. It used to be ".stl" for anything that was not ".3mf".
+  const objAgain = await requeue(aylaB, objStory!.id, {});
+  const objCopyId = Number(((await objAgain.json()) as { story?: { id?: number } }).story?.id);
+  const objCopy = await db.story.findUnique({ where: { id: objCopyId } });
+  check("printing it again copies it under a .obj key too",
+        objAgain.status === 201 && /\.obj$/.test(objCopy?.storageKey ?? "") &&
+        (await fileExists(objCopy!.storageKey)),
+        `status ${objAgain.status} ${objCopy?.storageKey}`);
+  await aylaB.raw(`${APP}/api/stories/${objCopyId}`, { method: "DELETE" });
+  await aylaB.raw(`${APP}/api/stories/${objStory!.id}`, { method: "DELETE" });
 
   section("print settings ride on the request (FRR-103)");
 

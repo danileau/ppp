@@ -15,6 +15,7 @@ import {
   MAX_BYTES,
   type Rejection,
 } from "../src/lib/models";
+import { MAX_TRIANGLES } from "../src/lib/upload-limits";
 
 let passed = 0;
 const failures: string[] = [];
@@ -151,6 +152,34 @@ function threeMfScaled(x: number, y: number, z: number): Uint8Array {
   });
 }
 
+/** The eight corners of the box from the origin to (x, y, z), as `v` lines. */
+function objVertices(x: number, y: number, z: number): string {
+  return [
+    [0, 0, 0], [x, 0, 0], [x, y, 0], [0, y, 0],
+    [0, 0, z], [x, 0, z], [x, y, z], [0, y, z],
+  ].map((p) => `v ${p.join(" ")}\n`).join("");
+}
+
+/** The same box's twelve triangles, 1-based, as boxTriangles orders them. */
+const OBJ_BOX_TRIANGLES = [
+  [1, 2, 3], [1, 3, 4], [5, 7, 6], [5, 8, 7], [1, 5, 6], [1, 6, 2],
+  [2, 6, 7], [2, 7, 3], [3, 7, 8], [3, 8, 4], [4, 8, 5], [4, 5, 1],
+];
+
+/** And its six sides as quads. */
+const OBJ_BOX_QUADS = [
+  [1, 4, 3, 2], [5, 6, 7, 8], [1, 2, 6, 5], [2, 3, 7, 6], [3, 4, 8, 7], [4, 1, 5, 8],
+];
+
+/** `f` lines, each corner written by `corner` from its 1-based vertex. */
+const objFaces = (faces: number[][], corner: (v: number) => string = String) =>
+  faces.map((f) => `f ${f.map(corner).join(" ")}\n`).join("");
+
+const objBox = (x: number, y: number, z: number) =>
+  new TextEncoder().encode(objVertices(x, y, z) + objFaces(OBJ_BOX_TRIANGLES));
+
+const text = (s: string) => new TextEncoder().encode(s);
+
 const ok = (r: ReturnType<typeof inspectModel>) => (r.ok ? r : null);
 const why = (r: ReturnType<typeof inspectModel>): Rejection | "accepted" =>
   r.ok ? "accepted" : r.reason;
@@ -245,6 +274,230 @@ const traversal = zipSync({
 const traversalResult = inspectModel("evil.3mf", traversal);
 check("a 3MF with a traversal path in its member name is refused",
       !traversalResult.ok, why(traversalResult));
+
+// ---------------------------------------------------------------------------
+// OBJ. It has no signature, so it is identified by being read through, and the
+// hostile cases below are mostly text that is nearly an OBJ.
+// ---------------------------------------------------------------------------
+
+section("an OBJ is measured correctly");
+
+const objTri = inspectModel("bracket.obj", objBox(30, 20, 10));
+check("OBJ of triangles accepted", objTri.ok, why(objTri));
+check("its dimensions match the mesh", ok(objTri)?.dims === "30 × 20 × 10 mm", ok(objTri)?.dims);
+check("its triangle count is right", ok(objTri)?.triangles === 12, String(ok(objTri)?.triangles));
+check("and it is recorded as an OBJ", ok(objTri)?.format === "obj", ok(objTri)?.format);
+
+const objQuad = inspectModel("bracket.obj", text(objVertices(30, 20, 10) + objFaces(OBJ_BOX_QUADS)));
+check("OBJ of quads accepted, two triangles each",
+      ok(objQuad)?.triangles === 12 && ok(objQuad)?.dims === "30 × 20 × 10 mm",
+      `${why(objQuad)} ${ok(objQuad)?.triangles}`);
+
+// Negative indices count back from the last vertex defined: after eight, -8 is
+// the first. Written straight after the vertices, so every face reaches back.
+const objRelative = inspectModel("relative.obj",
+  text(objVertices(40, 10, 5) + objFaces(OBJ_BOX_TRIANGLES, (v) => String(v - 9))));
+check("negative (relative) indices accepted",
+      ok(objRelative)?.dims === "40 × 10 × 5 mm" && ok(objRelative)?.triangles === 12, why(objRelative));
+
+const uvs = "vt 0 0\nvt 1 0\nvt 1 1\nvt 0 1 0\n";
+const normals = "vn 0 0 1\nvn 0 0 -1\n";
+const forms: Array<[string, (v: number) => string]> = [
+  ["v/vt", (v) => `${v}/${((v - 1) % 4) + 1}`],
+  ["v//vn", (v) => `${v}//${(v % 2) + 1}`],
+  ["v/vt/vn", (v) => `${v}/${((v - 1) % 4) + 1}/-1`],
+];
+for (const [form, corner] of forms) {
+  const r = inspectModel("formed.obj",
+    text(objVertices(12, 34, 56) + uvs + normals + objFaces(OBJ_BOX_QUADS, corner)));
+  check(`the ${form} corner form is accepted`, ok(r)?.dims === "12 × 34 × 56 mm", why(r));
+}
+
+// What a real exporter writes around the geometry: a header, a material
+// library, object and group names, smoothing groups, a loose edge, vertex
+// colours, a byte-order mark, CRLF, tabs and a name that is not ASCII.
+const exported = text(
+  "\uFEFF# Blender 4.2.0\r\n# www.blender.org\r\nmtllib bracket.mtl\r\no Würfel\r\n" +
+  objVertices(25, 15, 5).replace(/\n/g, " 0.8 0.1 0.1\r\n") +
+  "vn 0 0 1\r\nvt 0.5 0.5\r\ns 0\r\ng side\r\nusemtl Material.001\r\ns off\r\n" +
+  objFaces(OBJ_BOX_QUADS).replace(/ /g, "\t").replace(/\n/g, "\r\n") +
+  "l 1 7\r\n\r\n   \r\n# end\r\n",
+);
+const exportedResult = inspectModel("exported.obj", exported);
+check("an exporter's OBJ, with everything around the geometry, is accepted",
+      ok(exportedResult)?.dims === "25 × 15 × 5 mm", why(exportedResult));
+
+// A face is what is measured: vertices nothing uses do not widen the box.
+const strays = inspectModel("strays.obj",
+  text(objVertices(10, 10, 10) + "v 5000 -5000 9000\n" + objFaces(OBJ_BOX_TRIANGLES) + "v -800 0 0\n"));
+check("unused vertices do not count towards the size",
+      ok(strays)?.dims === "10 × 10 × 10 mm", ok(strays)?.dims ?? why(strays));
+
+// One face of a thousand corners: a long line, and n − 2 triangles.
+const ring = Array.from({ length: 1000 }, (_, i) => {
+  const a = (i / 1000) * 2 * Math.PI;
+  return `v ${(50 + 50 * Math.cos(a)).toFixed(4)} ${(50 + 50 * Math.sin(a)).toFixed(4)} 0\n`;
+}).join("");
+const ngon = inspectModel("disc.obj",
+  text(ring + `f ${Array.from({ length: 1000 }, (_, i) => i + 1).join(" ")}\n`));
+check("an n-gon of 1000 corners is 998 triangles", ok(ngon)?.triangles === 998, why(ngon));
+
+// The material library names a file on the uploader's machine. It is read
+// past: the upload is accepted, and nothing is fetched or opened for it.
+let fetched = 0;
+const realFetch = globalThis.fetch;
+globalThis.fetch = (async () => {
+  fetched++;
+  throw new Error("verify:models: the validator tried to fetch something");
+}) as typeof fetch;
+const mtl = inspectModel("materials.obj", text(
+  "mtllib ../../../../etc/passwd /dev/zero http://169.254.169.254/latest/x.mtl C:\\Windows\\win.ini\n" +
+  "usemtl ../../secret\n" + objVertices(8, 8, 8) + objFaces(OBJ_BOX_TRIANGLES)));
+globalThis.fetch = realFetch;
+check("an absurd mtllib path is accepted and ignored", ok(mtl)?.dims === "8 × 8 × 8 mm", why(mtl));
+check("and nothing was fetched for it", fetched === 0, `${fetched} fetch call(s)`);
+
+section("text that is nearly an OBJ is refused");
+
+const box = objVertices(10, 10, 10);
+const boxFaces = objFaces(OBJ_BOX_TRIANGLES);
+const objCases: Array<[string, string, Uint8Array, Rejection]> = [
+  ["any text named .obj", "notes.obj",
+    text("Dear printer owner,\nplease print this for me.\nThanks!\n"), "not_a_model"],
+  ["vertices and no face", "cloud.obj", text(box), "not_a_model"],
+  ["only comments", "empty.obj", text("# exported by nothing\n# at all\n"), "not_a_model"],
+  ["a face index past the last vertex", "far.obj", text(box + "f 1 2 9\n"), "not_a_model"],
+  ["a face index of 0", "zero.obj", text(box + "f 0 1 2\n"), "not_a_model"],
+  ["a face index of -0", "minus-zero.obj", text(box + "f -0 1 2\n"), "not_a_model"],
+  ["a negative index reaching before the first vertex", "back.obj", text(box + "f -9 -1 -2\n"), "not_a_model"],
+  ["a face using a vertex defined after it", "forward.obj",
+    text("v 0 0 0\nv 1 0 0\nf 1 2 3\nv 0 1 0\n"), "not_a_model"],
+  ["a face of two corners", "edge.obj", text(box + boxFaces + "f 1 2\n"), "not_a_model"],
+  ["a face that mixes corner forms", "mixed.obj", text(box + uvs + "f 1/1 2 3\n"), "not_a_model"],
+  ["a texture index out of range", "uv.obj", text(box + uvs + "f 1/1 2/2 3/9\n"), "not_a_model"],
+  ["a normal index with no normals", "vn.obj", text(box + "f 1//1 2//1 3//1\n"), "not_a_model"],
+  ["a malformed corner", "slash.obj", text(box + "f 1/ 2/ 3/\n"), "not_a_model"],
+  ["an index with a plus sign", "plus.obj", text(box + "f +1 2 3\n"), "not_a_model"],
+  ["a NaN coordinate", "nan.obj", text("v NaN 0 0\n" + box + boxFaces), "not_a_model"],
+  ["an Infinity coordinate", "inf.obj", text("v Infinity 0 0\n" + box + boxFaces), "not_a_model"],
+  ["a coordinate past a 32-bit float", "huge.obj", text("v 1e39 0 0\n" + box + boxFaces), "not_a_model"],
+  ["a hex coordinate", "hex.obj", text("v 0x10 0 0\n" + box + boxFaces), "not_a_model"],
+  ["a vertex of two numbers", "short.obj", text("v 1 2\n" + box + boxFaces), "not_a_model"],
+  ["a vertex of five numbers", "five.obj", text("v 1 2 3 4 5\n" + box + boxFaces), "not_a_model"],
+  ["a comment after a coordinate", "trailing.obj", text("v 1 2 3 # corner\n" + box + boxFaces), "not_a_model"],
+  ["a NUL byte at the end", "nul.obj", text(box + boxFaces + "\0"), "not_a_model"],
+  ["a NUL byte in a comment", "nul2.obj", text("# a\0b\n" + box + boxFaces), "not_a_model"],
+  // In a name, which is otherwise never read: only the byte check sees it.
+  ["another control byte", "bell.obj", text("o part\x07\n" + box + boxFaces), "not_a_model"],
+  ["a keyword the format has but no slicer prints", "curve.obj",
+    text(box + boxFaces + "cstype bspline\ncurv 0 1 1 2\n"), "not_a_model"],
+  ["the spec's shell-command keyword", "csh.obj", text("csh rm -rf /\n" + box + boxFaces), "not_a_model"],
+  ["an uppercase keyword", "upper.obj", text("V 1 2 3\n" + box + boxFaces), "not_a_model"],
+  ["a line longer than 1 MiB", "long.obj",
+    text(box + boxFaces + "# " + "x".repeat(1024 * 1024) + "\n"), "not_a_model"],
+  ["an HTML page named .obj", "page.obj",
+    text("<!DOCTYPE html><script>alert(1)</script>\n"), "not_a_model"],
+];
+for (const [label, name, bytes, expected] of objCases) {
+  const r = inspectModel(name, bytes);
+  check(`${label} is refused`, !r.ok && r.reason === expected, `got "${why(r)}", expected "${expected}"`);
+}
+
+// Extension and content agree across all three formats. The two STL forms
+// are tried as .obj too: the ASCII one is text, and it must be the STL
+// sniffer that claims it, never the OBJ reader.
+const crossed: Array<[string, string, Uint8Array]> = [
+  ["a binary STL renamed .obj", "binary.obj", binaryStl(20, 20, 20)],
+  ["an ASCII STL renamed .obj", "ascii.obj", asciiStl(20, 20, 20)],
+  ["a 3MF renamed .obj", "plate.obj", threeMf(20, 20, 20)],
+  ["an OBJ renamed .stl", "bracket.stl", objBox(20, 20, 20)],
+  ["an OBJ renamed .3mf", "bracket.3mf", objBox(20, 20, 20)],
+  // Opens like an ASCII STL, then turns into an OBJ.
+  ["text that opens like an ASCII STL", "hybrid.obj",
+    text("solid x\nfacet normal 0 0 1\n" + box + boxFaces)],
+  // An ASCII STL whose markers are too far apart for the STL sniffer to see:
+  // it reaches the OBJ reader, which has no keyword `solid`.
+  ["an ASCII STL the STL sniffer misses", "padded.obj",
+    text(`solid ${"x".repeat(4000)}\n` + new TextDecoder().decode(asciiStl(20, 20, 20)).split("\n").slice(1).join("\n"))],
+];
+for (const [label, name, bytes] of crossed) {
+  const r = inspectModel(name, bytes);
+  check(`${label} is refused`, !r.ok && r.reason === "not_a_model", `got "${why(r)}"`);
+}
+
+section("an OBJ's limits hold");
+
+// Each face line names thousands of corners, so a file of a few megabytes is
+// far more than MAX_TRIANGLES triangles. The byte cap cannot catch this.
+const wideFace = "f" + " 1 2 3".repeat(150_000) + "\n";
+const tooMany = text("v 0 0 0\nv 1 0 0\nv 0 1 0\n" + wideFace.repeat(18));
+const tooManyResult = inspectModel("dense.obj", tooMany);
+check(`over 8,000,000 triangles is refused as too detailed (${formatBytes(tooMany.length)} of text)`,
+      !tooManyResult.ok && tooManyResult.reason === "too_complex", why(tooManyResult));
+
+
+// The reader keeps one bit per vertex rather than every position, so a file of
+// nothing but vertices costs little to refuse. 64 MB here; the byte cap is 250.
+const pointsOnly = new Uint8Array(64 * 1024 * 1024);
+const point = text("v 0 0 0\n");
+for (let i = 0; i + point.length <= pointsOnly.length; i += point.length) pointsOnly.set(point, i);
+const t1 = Date.now();
+const pointsResult = inspectModel("points.obj", pointsOnly);
+const pointsElapsed = Date.now() - t1;
+check("64 MB of vertices and no face is refused",
+      !pointsResult.ok && pointsResult.reason === "not_a_model", why(pointsResult));
+check("and refused in a few seconds", pointsElapsed < 4000, `took ${pointsElapsed}ms`);
+
+section("every reader holds the triangle limit");
+
+// A 3MF's parts are compressed, so a small upload can inflate to more triangles
+// than the limit: 8,000,001 of them here, from a file of a few hundred KB.
+// `<triangle/>` is the shortest element the reader counts.
+const denseModel =
+  `<?xml version="1.0" encoding="UTF-8"?>\n<model unit="millimeter"><resources><object id="1" type="model"><mesh>` +
+  `<vertices><vertex x="0" y="0" z="0"/><vertex x="1" y="0" z="0"/><vertex x="0" y="1" z="0"/></vertices>` +
+  `<triangles>` + "<triangle/>".repeat(MAX_TRIANGLES + 1) + `</triangles></mesh></object></resources></model>`;
+const dense3mf = zipSync({
+  "[Content_Types].xml": new TextEncoder().encode(`<?xml version="1.0"?><Types/>`),
+  "3D/3dmodel.model": new TextEncoder().encode(denseModel),
+});
+const dense3mfResult = inspectModel("dense.3mf", dense3mf);
+check(`a 3MF over 8,000,000 triangles is refused as too detailed (${formatBytes(dense3mf.length)} zipped)`,
+      !dense3mfResult.ok && dense3mfResult.reason === "too_complex", why(dense3mfResult));
+
+// The byte cap stops an ASCII STL long before eight million triangles (twelve
+// bytes or more a vertex), so each reader is held to a lower limit here, the
+// one argument inspectModel takes for it: one under each model's own count is
+// refused, its own count is not. Every model below has 12 triangles.
+for (const [name, bytes] of [
+  ["box.stl (binary)", binaryStl(20, 20, 20)],
+  ["box.stl (ASCII)", asciiStl(20, 20, 20)],
+  ["box.3mf", threeMf(20, 20, 20)],
+  ["box.obj", objBox(20, 20, 20)],
+] as const) {
+  const file = name.split(" ")[0]!;
+  const over = inspectModel(file, bytes, 11);
+  const at = inspectModel(file, bytes, 12);
+  check(`${name}: 12 triangles against a limit of 11 is refused as too detailed`,
+        !over.ok && over.reason === "too_complex", why(over));
+  check(`${name}: and against a limit of 12 it is accepted`, at.ok && at.triangles === 12, why(at));
+}
+// Split over two parts, six triangles each, the count is their total.
+const half = (id: number) => new TextEncoder().encode(
+  `<?xml version="1.0" encoding="UTF-8"?>
+<model unit="millimeter"><resources><object id="${id}" type="model"><mesh>` +
+  `<vertices><vertex x="0" y="0" z="0"/><vertex x="9" y="0" z="0"/><vertex x="0" y="9" z="9"/></vertices>` +
+  `<triangles>` + `<triangle v1="0" v2="1" v3="2"/>`.repeat(6) + `</triangles></mesh></object></resources></model>`);
+const twoParts = zipSync({
+  "[Content_Types].xml": new TextEncoder().encode(`<?xml version="1.0"?><Types/>`),
+  "3D/Objects/a.model": half(1),
+  "3D/Objects/b.model": half(2),
+});
+const twoOver = inspectModel("plate.3mf", twoParts, 11);
+const twoAt = inspectModel("plate.3mf", twoParts, 12);
+check("a 3MF whose two parts add up to more than the limit is refused as too detailed",
+      !twoOver.ok && twoOver.reason === "too_complex", why(twoOver));
+check("and the same two parts at the limit are accepted", twoAt.ok && twoAt.triangles === 12, why(twoAt));
 
 section("resource limits hold");
 

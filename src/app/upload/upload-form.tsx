@@ -462,7 +462,7 @@ export function UploadForm({
         <input
           ref={inputRef}
           type="file"
-          accept=".stl,.3mf,model/stl,model/3mf"
+          accept=".stl,.3mf,.obj,model/stl,model/3mf,model/obj"
           className="sr-only"
           disabled={busy}
           onChange={(e) => accept(e.target.files?.[0] ?? null)}

@@ -35,7 +35,7 @@ that: there is no multi-tenancy, no billing, and no queue theory.
   beside the password. Still invite-only by default: the provider replaces the
   password, not the guest list. See
   [Single sign-on](docs/authentication.md#single-sign-on).
-- **Upload a model** — `.stl` or `.3mf`, validated against its actual bytes
+- **Upload a model** — `.stl`, `.3mf` or `.obj`, validated against its actual bytes
   rather than its filename, measured for its bounding box, stored on disk
   and never in the web root.
 - **Or paste a link instead** — where the printer owner has switched it on, a
@@ -265,7 +265,7 @@ Everything that matters is under `DATA_ROOT` plus one file:
 | | |
 | --- | --- |
 | `$DATA_ROOT/db/` | Postgres — accounts, tickets, comments, the audit trail |
-| `$DATA_ROOT/uploads/` | the uploaded `.stl` / `.3mf` files, as plain files |
+| `$DATA_ROOT/uploads/` | the uploaded `.stl` / `.3mf` / `.obj` files, as plain files |
 | `$DATA_ROOT/models/` | **only if you have not migrated yet** — the old object store's data directory. Plain `tar` cannot read it usefully; see [Deployment](docs/deployment.md). |
 | `.env.docker` | the secrets. **Not** under `DATA_ROOT`, and not in the repo. |
 

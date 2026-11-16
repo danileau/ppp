@@ -177,10 +177,10 @@
     },
     "invite": {
       "subject": "{inviter} is offering to print things for you",
-      "text": "{inviter} added you to Pretty Please Print — drop an .stl or .3mf and it goes up on the rail as a ticket.\n\nClaim your seat: {url}\n\nThe link works once and expires in {days, plural, one {# day} other {# days}}.",
+      "text": "{inviter} added you to Pretty Please Print — drop an .stl, .3mf or .obj and it goes up on the rail as a ticket.\n\nClaim your seat: {url}\n\nThe link works once and expires in {days, plural, one {# day} other {# days}}.",
       "banner": "YOUR TABLE IS READY",
       "heading": "You’ve been handed a 3D printer",
-      "lead": "<strong>{inviter}</strong> added you to Pretty Please Print. Drop an <mono>.stl</mono> or <mono>.3mf</mono>, say what you’re hoping for, and it goes up on the rail as a ticket you can follow.",
+      "lead": "<strong>{inviter}</strong> added you to Pretty Please Print. Drop an <mono>.stl</mono>, <mono>.3mf</mono> or <mono>.obj</mono>, say what you’re hoping for, and it goes up on the rail as a ticket you can follow.",
       "button": "Claim your seat",
       "pill": "ONE USE · EXPIRES IN {days, plural, one {# DAY} other {# DAYS}}"
     },
@@ -389,7 +389,7 @@
       },
       "body": {
         "owner": "When someone in the group sends a model it lands on the rail, and you get a notification.",
-        "member": "Drop an .stl or .3mf and it turns up here as a ticket {owner} can work through."
+        "member": "Drop an .stl, .3mf or .obj and it turns up here as a ticket {owner} can work through."
       }
     }
   },
@@ -498,7 +498,7 @@
   },
   "upload": {
     "kicker": "New order",
-    "lead": "Drop an <mono>.stl</mono> or <mono>.3mf</mono>. {owner} gets a ping, and your order goes up on the rail as a ticket you can follow.",
+    "lead": "Drop an <mono>.stl</mono>, <mono>.3mf</mono> or <mono>.obj</mono>. {owner} gets a ping, and your order goes up on the rail as a ticket you can follow.",
     "noCatalog": "The printer owner has not listed any available material and colour combinations yet.",
     "again": {
       "kicker": "Print {ref} again",
@@ -506,7 +506,7 @@
       "lead": "This opens a fresh request from the file on {ref}. It starts as you asked for it last time — change whatever should be different. {ref} itself stays exactly as it is."
     },
     "form": {
-      "badExtension": "Only .stl and .3mf files can be printed here.",
+      "badExtension": "Only .stl, .3mf and .obj files can be printed here.",
       "tooLarge": "That file is {size} — the limit is {limit}.",
       "notALink": "That is not a link to a model on {sources}.",
       "failed": "That did not go through. Try again.",
@@ -517,7 +517,7 @@
       "gone": "{count, plural, one {{what} is} other {{what} are}} not on offer any more, so that has been set to something that is. Check it before you send.",
       "materialIn": "{material} in {colour}",
       "quoted": "“{tip}”",
-      "drop": "Drop your .stl or .3mf here",
+      "drop": "Drop your .stl, .3mf or .obj here",
       "uploading": "Uploading… {percent}%",
       "checkedOnSend": "{size} · checked on the server when you send it",
       "orChoose": "or click to choose a file · {max} max",

@@ -177,10 +177,10 @@
     },
     "invite": {
       "subject": "{inviter} propose d’imprimer des choses pour vous",
-      "text": "{inviter} vous a ajouté à Pretty Please Print — déposez un .stl ou un .3mf, et le voilà sur le rail, en ticket.\n\nPrenez place : {url}\n\nLe lien ne sert qu’une fois et expire dans {days, plural, one {# jour} other {# jours}}.",
+      "text": "{inviter} vous a ajouté à Pretty Please Print — déposez un .stl, un .3mf ou un .obj, et le voilà sur le rail, en ticket.\n\nPrenez place : {url}\n\nLe lien ne sert qu’une fois et expire dans {days, plural, one {# jour} other {# jours}}.",
       "banner": "VOTRE TABLE EST PRÊTE",
       "heading": "On vous confie une imprimante 3D",
-      "lead": "<strong>{inviter}</strong> vous a ajouté à Pretty Please Print. Déposez un <mono>.stl</mono> ou un <mono>.3mf</mono>, dites ce que vous espérez, et le voilà sur le rail, comme un ticket que vous pouvez suivre.",
+      "lead": "<strong>{inviter}</strong> vous a ajouté à Pretty Please Print. Déposez un <mono>.stl</mono>, un <mono>.3mf</mono> ou un <mono>.obj</mono>, dites ce que vous espérez, et le voilà sur le rail, comme un ticket que vous pouvez suivre.",
       "button": "Prendre place",
       "pill": "USAGE UNIQUE · EXPIRE DANS {days, plural, one {# JOUR} other {# JOURS}}"
     },
@@ -389,7 +389,7 @@
       },
       "body": {
         "owner": "Quand quelqu’un du groupe envoie un modèle, il arrive sur le rail et vous recevez une notification.",
-        "member": "Déposez un .stl ou un .3mf : il apparaît ici, en ticket que {owner} pourra traiter."
+        "member": "Déposez un .stl, un .3mf ou un .obj : il apparaît ici, en ticket que {owner} pourra traiter."
       }
     }
   },
@@ -498,7 +498,7 @@
   },
   "upload": {
     "kicker": "Nouvelle commande",
-    "lead": "Déposez un <mono>.stl</mono> ou un <mono>.3mf</mono>. {owner} reçoit une notification, et votre commande monte sur le rail en ticket que vous pouvez suivre.",
+    "lead": "Déposez un <mono>.stl</mono>, un <mono>.3mf</mono> ou un <mono>.obj</mono>. {owner} reçoit une notification, et votre commande monte sur le rail en ticket que vous pouvez suivre.",
     "noCatalog": "La personne qui s’occupe de l’imprimante n’a encore proposé aucune combinaison de matière et de couleur.",
     "again": {
       "kicker": "Réimprimer {ref}",
@@ -506,7 +506,7 @@
       "lead": "Ceci ouvre une nouvelle demande à partir du fichier de {ref}. Elle reprend ce que vous aviez demandé la dernière fois — changez ce qui doit l’être. {ref} lui-même reste tel quel."
     },
     "form": {
-      "badExtension": "Seuls les fichiers .stl et .3mf s’impriment ici.",
+      "badExtension": "Seuls les fichiers .stl, .3mf et .obj s’impriment ici.",
       "tooLarge": "Ce fichier fait {size} — la limite est de {limit}.",
       "notALink": "Ce n’est pas un lien vers un modèle sur {sources}.",
       "failed": "Ça n’est pas passé. Réessayez.",
@@ -517,7 +517,7 @@
       "gone": "{count, plural, one {{what} n’est plus à la carte, alors on a mis quelque chose qui l’est.} other {{what} ne sont plus à la carte, alors on a mis ce qui l’est.}} Vérifiez avant d’envoyer.",
       "materialIn": "{material} en {colour}",
       "quoted": "« {tip} »",
-      "drop": "Déposez votre .stl ou .3mf ici",
+      "drop": "Déposez votre .stl, .3mf ou .obj ici",
       "uploading": "Envoi… {percent} %",
       "checkedOnSend": "{size} · vérifié par le serveur à l’envoi",
       "orChoose": "ou cliquez pour choisir un fichier · {max} maximum",

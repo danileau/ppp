@@ -39,8 +39,13 @@ export const MAX_INFLATED_BYTES = 3 * MAX_UPLOAD_BYTES;
  *
  * Eight million triangles is an enormous mesh — most printable models are
  * under one. It does not bind for a binary STL at the current byte cap (250 MB
- * is about 5.2M triangles at 50 bytes each), so in practice this catches a
- * 3MF that claims far more geometry than its size suggests.
+ * is about 5.2M triangles at 50 bytes each). It does bind for an OBJ, which is
+ * counted against it as it is read: one face line can name thousands of
+ * corners, so a short file can describe a great many triangles. A 3MF can too:
+ * its parts are compressed, and a few megabytes inflate to millions of
+ * triangles. Every reader compares its count with this as it counts and
+ * refuses the model as `too_complex` (src/lib/models.ts); for an ASCII STL
+ * the byte cap binds first, at twelve bytes or more a vertex.
  */
 export const MAX_TRIANGLES = 8_000_000;
 
@@ -93,7 +98,7 @@ export const MAX_REQUEST_BYTES = Math.ceil(MAX_UPLOAD_BYTES * 1.2);
  */
 export const VIEWER_MAX_BYTES = 50 * 1024 * 1024;
 
-export const ACCEPTED_EXTENSIONS = [".stl", ".3mf"] as const;
+export const ACCEPTED_EXTENSIONS = [".stl", ".3mf", ".obj"] as const;
 
 /**
  * How a language other than English writes a size: its own decimal separator

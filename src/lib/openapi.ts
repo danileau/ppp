@@ -929,9 +929,13 @@ export async function buildOpenApiDocument() {
           summary: "Upload a model and open a request",
           description:
             `Multipart, because it carries up to ${formatBytes(MAX_BYTES)} of ` +
-            `geometry. ${ACCEPTED_EXTENSIONS.join(" and ")} only, and the ` +
+            `geometry. ${ACCEPTED_EXTENSIONS.slice(0, -1).join(", ")} and ` +
+            `${ACCEPTED_EXTENSIONS[ACCEPTED_EXTENSIONS.length - 1]} only, and the ` +
             "decision is made on the **bytes**, not the filename — an STL " +
-            "renamed `.3mf` is refused, and so is anything that is neither.\n\n" +
+            "renamed `.3mf` is refused, and so is anything that is none of " +
+            "them. An OBJ has no signature, so it is read through: every " +
+            "line has to be one an OBJ writes, and every face has to name " +
+            "vertices that exist.\n\n" +
             "Order matters: nothing reaches storage until the file has been " +
             "inspected, and no ticket exists until the object is in place. A " +
             "refused upload therefore leaves nothing behind.\n\n" +
