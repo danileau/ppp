@@ -207,6 +207,24 @@ case "$*" in
   *) echo "unexpected: sleep $*" >&2; echo "sleep $*" >>"$STUB_STATE/unexpected"; exit 99 ;;
 esac
 STUB
+
+# python3 is real, but no argument may be long. TrueNAS runs the wizard under
+# sudo with subcommand logging on, and that sudo misreads a long argv string
+# and kills the call with "sudo: argv[2] mismatch" — which is what a program
+# passed as `python3 -c "<5 KB>"` did to the v0.5.0 deploy. Programs go to
+# python3 as a file (`py` in the wizard), so a long argument here is a
+# regression, refused the way the NAS refuses it.
+cat >"$TEMPLATE/python3" <<STUB
+#!/usr/bin/env bash
+for a in "\$@"; do
+  if [ "\${#a}" -gt 1024 ]; then
+    echo "unexpected: python3 with a \${#a}-byte argument" >&2
+    echo "python3 with a \${#a}-byte argument: \${a:0:60}…" >>"\$STUB_STATE/unexpected"
+    exit 99
+  fi
+done
+exec "$(type -P python3)" "\$@"
+STUB
 chmod +x "$TEMPLATE"/*
 
 # ----- the release list ------------------------------------------------------
