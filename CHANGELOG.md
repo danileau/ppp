@@ -7,12 +7,15 @@ Notable changes. Every entry names a released version; deployments pin
 
 ### Upgrading from v0.4.0
 
-- **2 database migrations run by themselves**, in the `migrate` container:
-  `20261105120000_notify_by_email` adds one column with a default, and
-  `20261106120000_instance_settings` adds one table, empty. Nothing else.
-  Both were tested together old → new → old → new on one database with the
-  published v0.4.0 images, so the deploy wizard's automatic rollback still
-  lands on a working app.
+- **3 database migrations run by themselves**, in the `migrate` container:
+
+  - `20261105120000_notify_by_email` adds one column with a default
+  - `20261106120000_instance_settings` adds one table, empty
+  - `20261110120000_model_page_url` adds one nullable column with no default
+
+  Nothing else. All were tested together old → new → old → new on one database
+  with the published v0.4.0 images, so the deploy wizard's automatic rollback
+  still lands on a working app.
 - **Your `.env.docker` keeps its meaning.** Until the owner saves something
   under **Settings**, the app does exactly what it did on v0.4.0 with the same
   `.env.docker`: the same passkey name, mail sent exactly as `MAIL_FROM` is
@@ -174,6 +177,10 @@ Notable changes. Every entry names a released version; deployments pin
   stays the source every translation is checked against and falls back to,
   key by key, and the language CI runs in.
 
+- **"Link to model page" field on requests** (#101, #113). Adds an optional
+  field for a link to the model source site, allowing the owner to get
+  alternate files or printing tips from the original source.
+
 ### Changed
 
 - **Publishing images is held to `main` and the owner's release tags.** A
@@ -191,6 +198,16 @@ Notable changes. Every entry names a released version; deployments pin
   the probe still uses the stack's Mailpit on `:1025`, which is what CI and
   `full-test.sh` read. It never uses `SMTP_URL`, which on a developer's
   machine can be a real relay.
+- **Known vulnerabilities in dependencies and the image are patched.**
+  `next` 15.5.28 → 15.5.29 (GHSA-7qx7-33qx-rqx2, GHSA-f3mh-rxg3-f5g2,
+  GHSA-pc58-hwjq-p385); `nodemailer` 10.1.1 → 10.6.1 (three address-parser
+  advisories that could add a recipient the header does not name:
+  GHSA-8c8m-p3m8-cjg8, GHSA-m943-m63m-w62w, GHSA-85x2-q946-cp5h); and Prisma's
+  `effect` forced to 3.22.5 (ReDoS, GHSA-7589-6fvf-x4pw — a build/migrate-time
+  dependency, and Prisma 6.19.3 is the newest 6.x). Every image stage now runs
+  `apk upgrade`, which picks up the fixed OpenSSL (3.5.9-r1) and zlib (1.4-r0)
+  the `node:22-alpine` base did not yet carry. `npm audit` and a Trivy scan of
+  the built image both report nothing.
 
 ## v0.4.0
 
