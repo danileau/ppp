@@ -5,7 +5,17 @@ Notable changes. Every entry names a released version; deployments pin
 
 ## Unreleased
 
-Nothing yet.
+### Fixed
+
+- **The deploy wizard could not read the release list under sudo on
+  TrueNAS.** It stopped at "could not read the list" after a screenful of
+  `sudo: argv[2] mismatch, expected …, got …`. Sudo with subcommand logging
+  re-reads the arguments of every command it starts and misreads a long one,
+  and the wizard handed python3 its ~5 KB release-list program as an argument
+  (`python3 -c "…"`). Programs now go to python3 as a file, so no argument is
+  long. `deploy-wizard.test.sh` refuses any python3 argument over 1 KB, the
+  way that sudo does, and failed every case before the fix. Replace your copy
+  of `deploy-wizard.sh` with this one; nothing else changes for a deployment.
 
 ## v0.5.0
 

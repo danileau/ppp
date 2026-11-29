@@ -234,6 +234,24 @@ done
 command -v docker  >/dev/null || die "docker required"
 command -v curl    >/dev/null || die "curl required"
 command -v python3 >/dev/null || die "python3 required (for reading the registry's JSON)"
+
+# py "<program>" [args…] — python3 running a program from a file, never from
+# `py "<program>"`. On TrueNAS the wizard runs under sudo, and sudo
+# with subcommand logging (log_subcmds/intercept) re-reads the argv of every
+# command it starts; it misreads a long argument and kills the call with
+# "sudo: argv[2] mismatch, expected …, got …". PY_GITHUB alone is ~5 KB, so the
+# release list could not be read at all (v0.5.0, 2026-11-29). Writing the
+# program with printf, a builtin, keeps it off every command line. sys.argv
+# indexes as before: argv[0] is the file instead of "-c".
+PY_DIR="$(mktemp -d "${TMPDIR:-/tmp}/ppp-deploy.XXXXXX")" || die "mktemp failed"
+trap 'rm -rf "$PY_DIR"' EXIT
+py() {
+  local prog="$1" file
+  shift
+  file="$(mktemp "$PY_DIR/prog.XXXXXX")" || return 1
+  printf '%s' "$prog" >"$file"
+  python3 "$file" "$@"
+}
 docker compose version >/dev/null 2>&1 || die "the docker compose plugin is required"
 # The usual way to get here is running the wizard from a source checkout, where
 # it lives in scripts/ and the deployment's files do not. The old message asked
@@ -267,7 +285,7 @@ fi
 # with nothing wrong in the app's own logs. `docker compose ls` reports the
 # exact files a project was raised with, so use those.
 discover_compose_files() {
-  docker compose ls --all --format json 2>/dev/null | python3 -c '
+  docker compose ls --all --format json 2>/dev/null | py '
 import json, os, sys
 target = os.path.realpath(sys.argv[1])
 try:
@@ -406,7 +424,7 @@ fi
 # Rows come back with \x1f between fields, not a tab. A tab is whitespace to
 # `read`, which collapses an empty field — and `moving` is empty on most rows,
 # so everything after it would shift one column left.
-CANDIDATES="$(printf '%s\n\x1e\n%s' "$VERSIONS" "$RELEASES" | python3 -c "$PY_GITHUB"'
+CANDIDATES="$(printf '%s\n\x1e\n%s' "$VERSIONS" "$RELEASES" | py "$PY_GITHUB"'
 # A 7-char commit SHA, or a release like v0.1.0 / v1.2.3-rc1. Everything else
 # in this package is machinery: cosign publishes `sha256-<digest>.sig` and the
 # SBOM publishes `.att`, and neither is a runnable image.
@@ -574,7 +592,7 @@ if [[ "$TARGET" =~ $VERSION_RE ]]; then
       *)
         # The first line only, and cleaned by the same rule as a release
         # title: it is the registry's text, or a proxy's in front of it.
-        why="$(printf '%s' "$out" | python3 -c "$PY_GITHUB"'
+        why="$(printf '%s' "$out" | py "$PY_GITHUB"'
 emit([clean_title(read_stdin().split("\n")[0])[:160]])' 2>/dev/null || true)"
         unknown="${unknown}${DIM}could not check whether ${img}:${TARGET} is published (${why}) — the pull will tell.${R}"$'\n' ;;
     esac
@@ -758,7 +776,7 @@ base_of() {
       esac
       return 1
     fi
-    status="$(printf '%s' "$API_BODY" | python3 -c '
+    status="$(printf '%s' "$API_BODY" | py '
 import json, sys
 try:
     print(json.loads(sys.stdin.buffer.read().decode("utf-8", "replace")).get("status") or "")
@@ -780,7 +798,7 @@ except Exception:
 # A redeploy crosses nothing by definition, so it asks GitHub nothing.
 if [ "$TARGET" != "$CURRENT" ]; then
   NOTES=""; crossed=0
-  if ! rlist="$(printf '%s' "$RELEASES" | python3 -c "$PY_GITHUB$PY_NOTES" list 2>/dev/null)"; then
+  if ! rlist="$(printf '%s' "$RELEASES" | py "$PY_GITHUB$PY_NOTES" list 2>/dev/null)"; then
     WHY_NOT="could not read the release list from GitHub"
   else
     while IFS= read -r r; do
@@ -797,7 +815,7 @@ if [ "$TARGET" != "$CURRENT" ]; then
         fi
         crossed=$((last - first + 1))
         if [ "$crossed" -gt 0 ]; then
-          NOTES="$(printf '%s' "$RELEASES" | python3 -c "$PY_GITHUB$PY_NOTES" notes "$first" "$last" 2>/dev/null)" \
+          NOTES="$(printf '%s' "$RELEASES" | py "$PY_GITHUB$PY_NOTES" notes "$first" "$last" 2>/dev/null)" \
             || WHY_NOT="could not read the release notes GitHub returned"
           case "$NOTES" in
             \?*) NOTES="${NOTES%%$'\n'*}"
@@ -914,7 +932,7 @@ else
 fi
 
 # ----- deploy ---------------------------------------------------------------
-cleanup() { docker logout ghcr.io >/dev/null 2>&1 || true; }
+cleanup() { docker logout ghcr.io >/dev/null 2>&1 || true; rm -rf "$PY_DIR"; }
 trap cleanup EXIT
 
 if [ -n "$TOKEN" ]; then
