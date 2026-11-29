@@ -5,8 +5,26 @@ Notable changes. Every entry names a released version; deployments pin
 
 ## Unreleased
 
+Nothing yet.
+
+## v0.5.0
+
+2026-11-29.
+
+With thanks to **@Hogun974**, who wrote French and the language picker, and
+the settings-page proposal (#104) it builds on, fixed the lockfile that kept
+Dependabot's updates red (#132), and tested nearly every change below end to
+end, rollbacks included. To **@ckaczor**, who built the model page link (#113)
+that **@jcs2812** asked for in #101. And to **@lukegackle**, whose request
+(#56) became single sign-on.
+
 ### Upgrading from v0.4.0
 
+- **A security update you should deploy for.** Better Auth goes from 1.7.10 to
+  1.7.27 for the twelve advisories it published on 3 November, among them an
+  OAuth sign-in that could treat a provider's unverified email as verified and
+  passkey checks that did not enforce origin; Next.js, nodemailer and the
+  image's OpenSSL and zlib are patched too. See *Fixed* below.
 - **3 database migrations run by themselves**, in the `migrate` container:
 
   - `20261105120000_notify_by_email` adds one column with a default
@@ -190,6 +208,17 @@ Notable changes. Every entry names a released version; deployments pin
   ([What GitHub enforces](docs/development.md#what-github-enforces)).
 
 ### Fixed
+
+- **Better Auth 1.7.10 → 1.7.27** (#131), for twelve advisories its maintainers
+  published on 3 November, all fixed in 1.7.16 and not yet in GitHub's
+  advisory database, so `npm audit` did not report them. Two touch this app's
+  setup: GHSA-9hm7-xhfp-cx58 (an OAuth sign-in could treat an unverified
+  provider email as verified, which matters with single sign-on on) and
+  GHSA-gv75-j3v8-3crm (passkey verification did not enforce origin or user
+  verification). The rest are in plugins ppp does not
+  use: phone number, email OTP, organization, Stripe, Electron, Expo, and the
+  MySQL adapters. The update also moves next-intl, resend, three and the
+  build tooling to their latest patch releases.
 
 - **`verify:queue` can send its language-mail probe to the Mailpit it reads.**
   The probe's SMTP target was fixed at `127.0.0.1:1025`, so a run reading
