@@ -17,6 +17,18 @@
  * a client's page (verify:auth). Words only the owner sees are therefore
  * never in a group: the server picks them and passes them as props.
  *
+ * The print-request track sends two. `upload` is the request form — on
+ * /upload and on "Print again" (/story/[id]/again) — with the priority names
+ * it offers and the units it writes a file's size in. `story` is the 3D
+ * viewer on a ticket, sent only where a model previews — a model too large
+ * for it gets a server component instead (`modelTooLarge`), so its words are
+ * not in every ticket's source. Nothing the printer owner alone
+ * sees is in either: the pass (/queue) and the owner's controls on a ticket
+ * (`queue`, `ownerControls` in messages/) are server components and read
+ * their words on the server, as does every line on a ticket or the rail that
+ * depends on who is looking (`board.kicker.owner`, `conversation.placeholder.owner`).
+ * verify:auth reads a member's rail and ticket for them, in every language.
+ *
  * A client component that asks for a group not listed here would render the
  * key's name. `npm run check:messages` reads every `useTranslations("…")` in a
  * "use client" file and fails when one is not covered, so add the group here
@@ -27,4 +39,6 @@ export const CLIENT_GROUPS = {
   signin: ["signin.form", "waysIn"],
   invite: ["waysIn"],
   reauth: ["waysIn"],
+  upload: ["upload.form", "ticket.priority", "units.bytes"],
+  story: ["viewer"],
 } as const;

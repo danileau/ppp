@@ -209,12 +209,18 @@ const CHIP_SKIN: Record<string, string> = {
  * medium, and a chip on every card is a chip nobody reads — there the mark
  * should mean "this one is not like the others". In a list the owner is
  * triaging, every row says what it is.
+ *
+ * `label`, like StatusChip's, is the word to write when the page has one in
+ * its reader's language (`ticket.priority` in messages/); a page not yet on
+ * the catalogue leaves it out and gets the English it always had.
  */
 export function PriorityChip({
   priority,
+  label,
   quiet = false,
 }: {
   priority: string;
+  label?: string;
   quiet?: boolean;
 }) {
   if (quiet && priority === "medium") return null;
@@ -223,7 +229,7 @@ export function PriorityChip({
     <span
       className={`inline-block flex-none rounded-chip border-2 border-ink px-[8px] py-[1px] font-mono text-[10.5px] font-bold uppercase tracking-[0.06em] text-ink ${chip.bg}`}
     >
-      {chip.label}
+      {label ?? chip.label}
     </span>
   );
 }
@@ -234,7 +240,12 @@ export function StatusChip({
   className = "",
 }: {
   status: string;
-  /** Display text when it differs from the enum value (e.g. "In progress"). */
+  /**
+   * Display text when it differs from the enum value (e.g. "In progress"), or
+   * when the page says it in its reader's language (`ticket.status`). A page
+   * not yet on the catalogue leaves it out and shows the enum value, which is
+   * the English word.
+   */
   label?: string;
   className?: string;
 }) {

@@ -32,7 +32,14 @@ waiter would say, where one exists.
 | single sign-on | **l’authentification unique** | Its default name carries the article: it is dropped into “Se connecter avec {name}”. |
 | sign-on provider | **fournisseur d’identité** | |
 | connect / disconnect (an SSO identity) | **associer / dissocier** | Phrased so nothing agrees with `{name}`: “Votre compte est associé à {name}”, never “{name} est connecté(e)”. |
-| ticket statuses | **Demandé / Accepté / En impression / À remettre / Terminé / Refusé** | *Un ticket*, masculine. |
+| ticket statuses | **Demandé / Accepté / En impression / À remettre / Terminé / Refusé** | *Un ticket*, masculine — so *celui-ci*, *où il en est* on a ticket. |
+| The backlog (the rail's title) | **Le carnet de commandes** | The order book a kitchen keeps; *l’arriéré* would say it is late. |
+| the printer (an owner's line in a conversation) | **aux fourneaux** | At the stove: the cook's place, said of the person, not the machine. |
+| On offer / offers a tip | **Pourboire / pourboire :** | The same word as *Pourboires* in the owner's menu. |
+| not on offer any more | **n’est plus à la carte** | |
+| Print again / Same again? | **Réimprimer / On remet ça ?** | |
+| slicer | **trancheur** | The product keeps its name: *Ouvrir dans PrusaSlicer*. |
+| a file's size | **640 o, 1,2 Ko, 3,4 Mo** | Decimal comma, a no-break space before the unit (`units.bytes`). |
 | request statuses | **Demandée / Acceptée / En cours / Livrée / Terminée / Refusée** | *Une demande*, feminine. *Shipped* is *Livrée*. |
 | Priority low / medium / high | **basse / normale / haute** | *Normale*, not *moyenne*. |
 | nothing to phish | **rien à se faire voler** | *Hameçonner* is jargon to the people this is for. |

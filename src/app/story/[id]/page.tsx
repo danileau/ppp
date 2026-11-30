@@ -1,17 +1,23 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { NextIntlClientProvider } from "next-intl";
+import { getTranslations } from "next-intl/server";
 
 import { getStoryOr404, printerName, requireUser, storyRef, FLOW } from "@/lib/authz";
-import { PRIORITY_CHIP, STORY_PRIORITIES, quantityText, relativeTime } from "@/lib/catalog";
+import { STORY_PRIORITIES, relativeTime } from "@/lib/catalog";
+import { CLIENT_GROUPS } from "@/i18n/client-groups";
+import { bytesVoice, getClientMessages, relativeTimeVoice } from "@/i18n/server";
 import { changeStoryPriority } from "@/app/actions/stories";
 import { formatBytes } from "@/lib/models";
 import { trustedSourceLink } from "@/lib/import-source";
+import { VIEWER_MAX_BYTES } from "@/lib/upload-limits";
 import { AppHeader } from "@/components/app-header";
 import { Fact, Notice, StatusChip } from "@/components/ui";
 import { AdminActions } from "@/components/admin-actions";
 import { Conversation } from "@/components/conversation";
 import { ModelViewer } from "@/components/model-viewer";
-import { OpenInSlicer } from "@/components/open-in-slicer";
+import { ModelTooLarge } from "@/components/model-too-large";
+import { OpenInSlicer, SLICER_NAME } from "@/components/open-in-slicer";
 import { DownloadModel } from "@/components/download-model";
 import { Toast } from "@/components/toast";
 import { ColorSwatch } from "@/components/color-swatch";
@@ -26,6 +32,13 @@ export const dynamic = "force-dynamic";
  * The 3D viewer, the conversation and the admin action panel are the next
  * slice. What is here is everything that does not need them: the file's
  * measured meta, the wish, and where the story sits in the flow.
+ *
+ * Words from `story` and `ticket` in messages/, read here on the server. The
+ * viewer is the one client component, and gets the `story` group and nothing
+ * else (src/i18n/client-groups.ts): the owner's controls below are a server
+ * component, so a member's copy of this page carries none of their words.
+ * What an action reports back through the address (`toast`, `error`) is the
+ * English sentence the action wrote, and stays so until the actions move.
  */
 export default async function StoryPage({
   params,
@@ -42,7 +55,16 @@ export default async function StoryPage({
   // 404s rather than 403s for a client asking after someone else's story —
   // a 403 would confirm it exists.
   const story = await getStoryOr404(storyId, user);
-  const owner = await printerName();
+  const [owner, t, ticket, voice, bytes, viewerMessages] = await Promise.all([
+    printerName(),
+    getTranslations("story"),
+    getTranslations("ticket"),
+    relativeTimeVoice(),
+    bytesVoice(),
+    getClientMessages(CLIENT_GROUPS.story),
+  ]);
+  // Only read for the owner, whose panel is the only place they are said.
+  const ownerWords = user.role === "admin" ? await getTranslations("ownerControls") : null;
 
   const currentIndex = (FLOW as readonly string[]).indexOf(story.status);
   // Null for an upload — and for anything in the column that is not a link
@@ -63,23 +85,32 @@ export default async function StoryPage({
           href="/board"
           className="inline-block font-mono text-[12px] font-bold uppercase tracking-[0.08em] text-ink-2 underline underline-offset-4 hover:text-cherry-dk"
         >
-          ← Back to the rail
+          {t("back")}
         </Link>
 
         <div className="mt-[13.2px] grid grid-cols-[repeat(auto-fit,minmax(330px,1fr))] items-start gap-[26.4px]">
           {/* ---------- left: the file ---------- */}
           <div>
-            <ModelViewer
-              storyId={story.id}
-              filename={story.filename}
-              colorHex={story.colorHex}
-              dims={story.dims}
-              fileSize={story.fileSize}
-            />
+            {/* Too large to rebuild in a browser: said here, on the server,
+                so that the notice's words are only in the pages that show it
+                (./model-too-large.tsx says why). */}
+            {story.fileSize > VIEWER_MAX_BYTES ? (
+              <ModelTooLarge fileSize={story.fileSize} slicerName={SLICER_NAME} />
+            ) : (
+              <NextIntlClientProvider messages={viewerMessages} timeZone="UTC">
+                <ModelViewer
+                  storyId={story.id}
+                  filename={story.filename}
+                  colorHex={story.colorHex}
+                  dims={story.dims}
+                  fileSize={story.fileSize}
+                />
+              </NextIntlClientProvider>
+            )}
 
             {/* Both measured from the file itself. Nothing inferred. */}
             <div className="mt-[13.2px] flex flex-wrap gap-[8px]">
-              {[story.dims ?? "dimensions unknown", formatBytes(story.fileSize)].map((v) => (
+              {[story.dims ?? t("dimsUnknown"), formatBytes(story.fileSize, bytes)].map((v) => (
                 <span
                   key={v}
                   className="rounded-chip border-2 border-ink bg-porcelain px-[11px] py-[3px] font-mono text-[12px] font-bold text-ink"
@@ -94,15 +125,19 @@ export default async function StoryPage({
                 carry. */}
             {source && (
               <p className="m-0 mt-[13.2px] font-mono text-[12px] uppercase tracking-[0.04em] text-ink-3">
-                Imported from{" "}
-                <a
-                  href={source.href}
-                  target="_blank"
-                  rel="noreferrer noopener"
-                  className="font-bold text-ink-2 underline underline-offset-4 hover:text-cherry-dk"
-                >
-                  {source.label} ↗
-                </a>
+                {t.rich("importedFrom", {
+                  source: source.label,
+                  link: (chunks) => (
+                    <a
+                      href={source.href}
+                      target="_blank"
+                      rel="noreferrer noopener"
+                      className="font-bold text-ink-2 underline underline-offset-4 hover:text-cherry-dk"
+                    >
+                      {chunks}
+                    </a>
+                  ),
+                })}
               </p>
             )}
 
@@ -130,10 +165,10 @@ export default async function StoryPage({
               <span className="rounded-chip border-2 border-ink bg-porcelain px-[11px] py-[3px] font-mono text-[12px] font-bold tracking-[0.06em] text-ink">
                 {storyRef(story.id)}
               </span>
-              <StatusChip status={story.status} />
+              <StatusChip status={story.status} label={ticket(`status.${story.status}`)} />
               {story.flagged && (
                 <span className="rounded-chip border-2 border-ink bg-cherry px-[11px] py-[3px] font-mono text-[11.5px] font-bold uppercase tracking-[0.06em] text-ink">
-                  flagged{story.flagReason ? `: ${story.flagReason}` : ""}
+                  {story.flagReason ? t("flaggedWith", { reason: story.flagReason }) : t("flagged")}
                 </span>
               )}
             </div>
@@ -149,11 +184,11 @@ export default async function StoryPage({
 
             <div className="rounded-panel border-[3px] border-ink bg-porcelain p-[22px] shadow-stamp">
               <div className="grid grid-cols-[repeat(auto-fit,minmax(120px,1fr))] gap-[17.6px]">
-                <Fact label="Asked by">{story.uploader.name}</Fact>
-                <Fact label="Quantity">{quantityText(story.quantity)}</Fact>
-                <Fact label="Priority">{PRIORITY_CHIP[story.priority]?.label ?? story.priority}</Fact>
-                <Fact label="Material">{story.material}</Fact>
-                <Fact label="Colour wish">
+                <Fact label={t("facts.askedBy")}>{story.uploader.name}</Fact>
+                <Fact label={t("facts.quantity")}>{ticket("quantity", { count: story.quantity })}</Fact>
+                <Fact label={t("facts.priority")}>{ticket(`priority.${story.priority}`)}</Fact>
+                <Fact label={t("facts.material")}>{story.material}</Fact>
+                <Fact label={t("facts.colour")}>
                   <span className="flex items-center gap-[8.8px]">
                     <ColorSwatch
                       mode={story.colorMode}
@@ -163,7 +198,7 @@ export default async function StoryPage({
                     {story.colorName}
                   </span>
                 </Fact>
-                <Fact label="On offer">
+                <Fact label={t("facts.onOffer")}>
                   <span className="text-cherry-dk">{story.tip}</span>
                 </Fact>
               </div>
@@ -171,7 +206,7 @@ export default async function StoryPage({
               {story.modelPageUrl && (
                 <div className="mt-[17.6px]">
                   <div className="mb-[4px] font-mono text-[11px] font-bold uppercase tracking-[0.1em] text-ink-3">
-                    Model page
+                    {t("facts.modelPage")}
                   </div>
                   <a
                     href={story.modelPageUrl}
@@ -199,7 +234,7 @@ export default async function StoryPage({
                       htmlFor="priority"
                       className="mb-[4px] block font-mono text-[11px] font-bold uppercase tracking-[0.1em] text-ink-3"
                     >
-                      Change priority
+                      {t("changePriority")}
                     </label>
                     <select
                       id="priority"
@@ -209,7 +244,7 @@ export default async function StoryPage({
                     >
                       {STORY_PRIORITIES.map((p) => (
                         <option key={p} value={p}>
-                          {PRIORITY_CHIP[p]?.label ?? p}
+                          {ticket(`priority.${p}`)}
                         </option>
                       ))}
                     </select>
@@ -218,7 +253,7 @@ export default async function StoryPage({
                     type="submit"
                     className="stamp cursor-pointer rounded-chip border-[3px] border-ink bg-aqua px-[18px] py-[9px] text-[14px] font-bold text-ink hover:bg-sun"
                   >
-                    Set
+                    {t("set")}
                   </button>
                 </form>
               )}
@@ -230,7 +265,7 @@ export default async function StoryPage({
             {story.printSettings && (
               <div className="mt-[17.6px] rounded-panel border-[3px] border-ink bg-cream-2 p-[17.6px]">
                 <div className="mb-[6px] font-mono text-[11px] font-bold uppercase tracking-[0.1em] text-ink-3">
-                  Print settings
+                  {t("printSettings")}
                 </div>
                 <p className="m-0 whitespace-pre-wrap font-mono text-[14px] leading-[1.5] text-ink">
                   {story.printSettings}
@@ -240,11 +275,11 @@ export default async function StoryPage({
 
             <section className="mt-[26.4px]">
               <h2 className="m-0 mb-[13.2px] font-display text-[22px] text-ink">
-                Where it&rsquo;s at
+                {t("whereItsAt")}
               </h2>
               {story.status === "Declined" ? (
                 <p className="m-0 rounded-card border-[3px] border-ink bg-cream-3 px-[17.6px] py-[13.2px] text-[15px] text-ink-2">
-                  This one was declined {relativeTime(story.updatedAt)}.
+                  {t("declinedAgo", { ago: relativeTime(story.updatedAt, voice) })}
                 </p>
               ) : (
                 <ol className="m-0 flex list-none flex-col p-0">
@@ -274,10 +309,10 @@ export default async function StoryPage({
                               done || now ? "text-ink" : "text-ink-3"
                             }`}
                           >
-                            {step}
+                            {ticket(`status.${step}`)}
                           </div>
                           <div className="mt-[3px] font-mono text-[11px] font-bold uppercase tracking-[0.08em] text-ink-3">
-                            {now ? "now" : done ? "cleared" : "waiting"}
+                            {t(now ? "step.now" : done ? "step.cleared" : "step.waiting")}
                           </div>
                         </div>
                       </li>
@@ -319,10 +354,10 @@ export default async function StoryPage({
               />
             )}
 
-            {user.role === "admin" && (
+            {ownerWords && (
               <section className="mt-[26.4px] rounded-panel border-[3px] border-ink bg-aqua-wash p-[22px] shadow-stamp">
                 <h2 className="m-0 mb-[13.2px] font-display text-[20px] text-ink">
-                  {story.status === "Requested" ? "This one needs a yes" : "Move it along"}
+                  {ownerWords(story.status === "Requested" ? "needsYes" : "moveAlong")}
                 </h2>
                 {error && (
                   <div className="mb-[13.2px]">
@@ -342,7 +377,7 @@ export default async function StoryPage({
         </div>
       </main>
 
-      {sent && <Toast>Order in · {owner} has been notified</Toast>}
+      {sent && <Toast>{ticket("sent", { owner })}</Toast>}
       {toast && <Toast>{toast}</Toast>}
     </>
   );
