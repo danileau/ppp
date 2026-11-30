@@ -5,7 +5,7 @@ import type { FeatureStatus, Prisma } from "@prisma/client";
 
 import { db } from "@/lib/db";
 import { record } from "@/lib/audit";
-import { notify, printerName, printerOwner } from "@/lib/authz";
+import { notify, notifyAdmins, printerName } from "@/lib/authz";
 import {
   AuthzError,
   FEATURE_FLOW,
@@ -202,15 +202,10 @@ export async function createFeature(actor: Actor, input: unknown) {
     select: FEATURE_FIELDS,
   });
 
-  const owner = await printerOwner();
-  if (owner && owner.id !== actor.id) {
-    await notify({
-      recipientId: owner.id,
-      actorId: actor.id,
-      featureId: feature.id,
-      message: { key: "featureFiled", values: { actor: actor.name, title } },
-    });
-  }
+  await notifyAdmins(
+    { actorId: actor.id, featureId: feature.id, message: { key: "featureFiled", values: { actor: actor.name, title } } },
+    { skipActor: true },
+  );
 
   await record({
     action: "feature.created",
@@ -249,16 +244,14 @@ export async function withdrawFeature(actor: Actor, id: number) {
   }
 
   const ref = featureRef(feature.id);
-  const owner = await printerOwner();
 
   await db.featureRequest.delete({ where: { id: feature.id } });
 
-  if (owner && feature.status === "Requested" && owner.id !== actor.id) {
-    await notify({
-      recipientId: owner.id,
-      actorId: actor.id,
-      message: { key: "featureWithdrawn", values: { actor: actor.name, ref, title: feature.title } },
-    });
+  if (feature.status === "Requested") {
+    await notifyAdmins(
+      { actorId: actor.id, message: { key: "featureWithdrawn", values: { actor: actor.name, ref, title: feature.title } } },
+      { skipActor: true },
+    );
   }
 
   await record({
@@ -315,16 +308,13 @@ export async function changeFeaturePriority(actor: Actor, id: number, rawPriorit
   // Tell the other side, the same direction a comment does: a requester's
   // change reaches the owner (who triages by it); the owner's reaches the
   // requester (whose ask it re-ranks).
-  const owner = await printerOwner();
-  const recipientId = actor.role === "admin" ? feature.requesterId : owner?.id;
-  if (recipientId && recipientId !== actor.id) {
-    await notify({
-      recipientId,
-      actorId: actor.id,
-      featureId: feature.id,
-      message: { key: "featurePriority", values: { actor: firstName(actor.name), title: feature.title, priority } },
-    });
-  }
+  const priorityMessage = {
+    actorId: actor.id,
+    featureId: feature.id,
+    message: { key: "featurePriority", values: { actor: firstName(actor.name), title: feature.title, priority } },
+  } as const;
+  if (actor.role !== "admin") await notifyAdmins(priorityMessage, { skipActor: true });
+  else if (feature.requesterId !== actor.id) await notify({ ...priorityMessage, recipientId: feature.requesterId });
 
   await record({
     action: "feature.priority_changed",
@@ -465,16 +455,13 @@ export async function addFeatureComment(actor: Actor, id: number, rawBody: unkno
     select: FEATURE_COMMENT_FIELDS,
   });
 
-  const recipientId =
-    actor.role === "admin" ? feature.requesterId : (await printerOwner())?.id;
-  if (recipientId && recipientId !== actor.id) {
-    await notify({
-      recipientId,
-      actorId: actor.id,
-      featureId: feature.id,
-      message: { key: "featureCommented", values: { actor: firstName(actor.name), title: feature.title } },
-    });
-  }
+  const commentMessage = {
+    actorId: actor.id,
+    featureId: feature.id,
+    message: { key: "featureCommented", values: { actor: firstName(actor.name), title: feature.title } },
+  } as const;
+  if (actor.role !== "admin") await notifyAdmins(commentMessage, { skipActor: true });
+  else if (feature.requesterId !== actor.id) await notify({ ...commentMessage, recipientId: feature.requesterId });
 
   await record({
     action: "feature.comment_added",

@@ -228,17 +228,35 @@ in `databaseHooks.user.create.before`, read out of the invite row.
 Fields that are not declared at all — a chosen `id`, a posted `emailVerified` —
 reach the endpoint and are simply overruled. There are tests for both halves.
 
-### Exactly one admin
+### Admins: one to begin with, more by promotion
 
-Application code refuses to seed a second admin, but application code is one
-bug away from being wrong, so the storage layer enforces it too:
+The seed creates one admin, the printer owner. Others are made on the guest
+list (#129): an admin opens **Make an admin?** on a member's row. Nothing else
+makes one — not an invitation, not Better Auth's own admin endpoints (they
+answer 404, see `security-probe`), not a posted `role` (above). The rules are
+in [`src/lib/roles.ts`](../src/lib/roles.ts), held by the action whatever the
+page shows:
 
-```sql
-CREATE UNIQUE INDEX "user_single_admin" ON "user" (role) WHERE role = 'admin';
-```
+- **A fresh sign-in first.** A new admin outlives any stolen session; so does
+  taking one away.
+- **Nobody changes their own role.** That is also what keeps the last admin:
+  every demotion is somebody else's, so whoever does it is still an admin.
+  Two admins demoting each other at the same moment are serialised — the
+  change locks every admin row first — so one of them wins and one is left.
+- **Both directions end the person's sessions,** so a demoted admin does not
+  keep the pass open in a tab, and a promoted member picks it up at their
+  next sign-in.
+- **Not a suspended account,** and an admin is not suspended while they are
+  one, nor is their password reset from the guest list — that link would let
+  one admin into another's account. Make them a member first.
+- **On the audit trail,** as `user.role_changed`, in the same transaction.
 
-The index covers only admin rows, so it permits any number of clients and
-exactly one admin.
+Every admin runs the pass and is notified of every request; the first one, by
+when the account was made, is still the one the app names as the printer
+owner ("Ruben has been notified").
+
+Until #129 a partial unique index allowed exactly one admin row; the
+`allow_co_admins` migration dropped it.
 
 ### Authorisation
 

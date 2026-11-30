@@ -9,6 +9,7 @@ import { requireFreshAuth } from "@/lib/reauth";
 import { authMethods } from "@/lib/auth-methods";
 import { getTranslations } from "next-intl/server";
 import { record } from "@/lib/audit";
+import { changeRole } from "@/lib/roles";
 import { passwordResetEmail, sendMail, voiceFor } from "@/lib/email";
 import {
   createInvite,
@@ -144,9 +145,13 @@ export async function resetPasswordAction(
 
   const target = await db.user.findUnique({
     where: { id: userId },
-    select: { id: true, email: true, name: true, preferredLocale: true },
+    select: { id: true, email: true, name: true, preferredLocale: true, role: true },
   });
   if (!target) return { error: "No such member." };
+  // Not for an admin (#129): with co-admins, a reset link for another admin
+  // would let one take over the other's account. Admins look after their own
+  // sign-in; the guest list renders no control for it.
+  if (target.role === "admin") return { error: "An admin's password is not reset from here." };
 
   let url: string;
   try {
@@ -223,11 +228,11 @@ export async function setMemberAccessAction(
   });
   if (!target) return { error: "No such member." };
 
-  // The printer owner is the only way back into the admin surface. Suspending
-  // them locks the app permanently, so the guard is here rather than only in
-  // the UI, which renders no control for them anyway.
+  // An admin is not suspended while they are one: make them a member first
+  // (#129). That keeps the last admin from being locked out by this door, and
+  // it is here rather than only in the UI, which renders no control for them.
   if (target.role === "admin") {
-    return { error: "The printer owner cannot be suspended — that would lock the app." };
+    return { error: "An admin cannot be suspended. Make them a member first." };
   }
 
   await db.user.update({
@@ -252,4 +257,37 @@ export async function setMemberAccessAction(
 
   revalidatePath("/admin/invites");
   return { sent: target.email };
+}
+
+/**
+ * Make a member an admin, or an admin a member again (#129). The rules — not
+ * yourself, not a suspended account, never the last admin, sessions ended,
+ * on the audit trail — are `changeRole`'s, in src/lib/roles.ts.
+ */
+export async function setMemberRoleAction(
+  _prev: InviteFormState,
+  formData: FormData,
+): Promise<InviteFormState> {
+  const admin = await requireAdmin();
+  // Another admin outlives any stolen session; so does taking one away.
+  await requireFreshAuth("/admin/invites");
+  const userId = String(formData.get("userId") ?? "");
+  const role = String(formData.get("role") ?? "");
+  if (role !== "admin" && role !== "client") return { error: "Choose admin or member." };
+
+  const outcome = await changeRole(admin, userId, role);
+  if (!outcome.ok) {
+    return {
+      error: {
+        self: "You cannot change your own role. Another admin can.",
+        missing: "No such member.",
+        suspended: "Restore their access before making them an admin.",
+        unchanged: role === "admin" ? "They are already an admin." : "They are already a member.",
+        "not-admin": "You are no longer an admin.",
+      }[outcome.reason],
+    };
+  }
+
+  revalidatePath("/admin/invites");
+  return { sent: outcome.email };
 }

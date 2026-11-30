@@ -349,7 +349,8 @@ their password and re-enrols. Pick the hostname you intend to keep.
 
 ### First run
 
-`migrate` seeds exactly one admin from `ADMIN_EMAIL` / `ADMIN_NAME` and prints
+`migrate` seeds the first admin, the printer owner, from `ADMIN_EMAIL` /
+`ADMIN_NAME` and prints
 a one-use link for setting a username and a password:
 
 ```bash
@@ -358,8 +359,25 @@ docker compose --env-file .env.docker -f docker-compose.prod.yml logs migrate
 
 Open it within thirty minutes, then invite the office from `/admin/invites`.
 The seed is an upsert, so it is safe on every start and keeps the admin's name
-in step with the environment — but it will refuse to create a *second* admin,
-and so will the database, and it never resets a password that already exists.
+in step with the environment — but it never creates a *second* admin, and it
+never resets a password that already exists. If `ADMIN_EMAIL` names nobody on
+an instance that already has admins, it stops rather than make a stranger one.
+
+### More than one admin
+
+Anybody who helps run the printer can be made an admin on the guest list
+(`/admin/invites`, **Make an admin?** on their row), and made a member again
+the same way. It asks for a fresh sign-in, signs the person out so their next
+sign-in has the new role, and goes on the audit trail. Every admin runs the
+pass and is told about every request; the owner from `ADMIN_EMAIL` is still the
+one the app names. Nobody can change their own role, so there is always at
+least one admin. The rules are in
+[Authentication](authentication.md#admins-one-to-begin-with-more-by-promotion).
+
+**Before rolling back to v0.5.0 or earlier, make the other admins members
+again.** Those versions expect exactly one admin. With several they still
+start, but notifications go to whichever admin the database returns first,
+and their seed stops a deploy if that is not `ADMIN_EMAIL`.
 
 ### There is no object store
 

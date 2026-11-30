@@ -128,9 +128,25 @@ export async function getStoryOr404(storyId: number, actor: Actor) {
 // Notifications
 // ---------------------------------------------------------------------------
 
-/** The admin (printer owner). Every upload notification goes here. */
+/**
+ * The printer owner: the first admin, by when the account was made — the one
+ * the seed created, on every instance that has not changed hands. With
+ * co-admins (#129) this is still the person the app names ("Ruben has been
+ * notified"), so the copy reads the same whoever else helps run the printer;
+ * notifications go to every admin (`notifyAdmins`). Ordered, so "the first" is
+ * the same on every request rather than whichever row Postgres returns.
+ */
 export const printerOwner = cache(() =>
-  db.user.findFirst({ where: { role: "admin" } }),
+  db.user.findFirst({ where: { role: "admin" }, orderBy: [{ createdAt: "asc" }, { id: "asc" }] }),
+);
+
+/** Everyone who runs the printer (#129): the owner first, then by seniority. */
+export const admins = cache(() =>
+  db.user.findMany({
+    where: { role: "admin" },
+    orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+    select: { id: true },
+  }),
 );
 
 /**
@@ -179,6 +195,25 @@ export async function notify(opts: {
   void emailNotification(opts).catch((error) => {
     console.error("[mail] a notification could not be emailed", error);
   });
+}
+
+/**
+ * The same notification to every admin (#129) — what a request, a withdrawal
+ * or a comment from a member used to send the printer owner alone. Whoever
+ * has the printer this week hears about it, as does everyone else who runs it.
+ *
+ * `skipActor` leaves out the admin who did it, where the single-owner code
+ * left out the owner acting on their own ticket; without it, the actor's
+ * Activity row is written as before (and `notify` never mails them).
+ */
+export async function notifyAdmins(
+  opts: Omit<Parameters<typeof notify>[0], "recipientId">,
+  { skipActor }: { skipActor: boolean },
+): Promise<void> {
+  for (const { id } of await admins()) {
+    if (skipActor && id === opts.actorId) continue;
+    await notify({ ...opts, recipientId: id });
+  }
 }
 
 /**

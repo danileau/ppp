@@ -1,7 +1,7 @@
 import "server-only";
 
 import { db } from "@/lib/db";
-import { notify, printerOwner, storyRef } from "@/lib/authz";
+import { notifyAdmins, storyRef } from "@/lib/authz";
 import type { Actor } from "@/lib/scope";
 import { record } from "@/lib/audit";
 import { WishSchema, type Wish } from "@/lib/catalog";
@@ -154,16 +154,16 @@ export async function openRequest(
     throw problem(500, "The request could not be saved. Try again.");
   }
 
-  // "every upload notifies the admin"
-  const admin = await printerOwner();
-  if (admin) {
-    await notify({
-      recipientId: admin.id,
+  // "every upload notifies the admin" — every admin, since #129. An admin's
+  // own upload is in their Activity too, as it always was.
+  await notifyAdmins(
+    {
       actorId: actor.id,
       storyId: story.id,
       message: { key: origin ? "storyImported" : "storyUploaded", values: { actor: actor.name, title } },
-    });
-  }
+    },
+    { skipActor: false },
+  );
 
   await record({
     action: "story.created",
