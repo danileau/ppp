@@ -147,6 +147,16 @@
       "followBrowser": "Follow my browser",
       "save": "Save",
       "refused": "That language is not offered here, so nothing was changed."
+    },
+    "slicer": {
+      "heading": "Slicer",
+      "lead": "Which slicer a ticket’s “Open in …” button names. The slicer runs on your own machine, through the one-time helper, so this changes the button, not what it opens: the helper opens what its slicer.conf says. “No slicer button” leaves only Download.",
+      "instanceDefault": "This instance’s default ({slicer})",
+      "save": "Save",
+      "refused": "That is not a slicer offered here, so nothing was changed.",
+      "profileHint": "For the helper to open the same one, its slicer.conf says <mono>PPP_SLICER_PROFILE={profile}</mono>.",
+      "otherHint": "Point the helper at it with <mono>PPP_SLICER_PATH</mono> in its slicer.conf, and <mono>PPP_SLICER_PROFILE=orca</mono> if it takes the file on its own, as most slicers do.",
+      "noneHint": "Tickets show Download only."
     }
   },
   "adminSso": {
@@ -269,7 +279,13 @@
       "passkeyRpName": "passkey name",
       "mailFromName": "mail sender name",
       "defaultLocale": "default language",
-      "importSources": "importing from"
+      "importSources": "importing from",
+      "defaultSlicer": "default slicer"
+    },
+    "builtInSlicer": "PrusaSlicer, the built-in default",
+    "slicerChoice": {
+      "other": "another slicer",
+      "none": "no slicer button"
     }
   },
   "adminSettings": {
@@ -300,6 +316,11 @@
         "label": "Importing from a link",
         "option": "Let people paste a {source} link instead of uploading a file",
         "help": "The server then fetches the model from that site itself, on the word of whoever pasted the link. It needs outbound HTTPS to it. Switching it on or off is on the audit trail."
+      },
+      "defaultSlicer": {
+        "label": "Slicer for anybody who has not chosen one",
+        "help": "The slicer a ticket’s “Open in …” button names, or no button at all. Each person’s slicer runs on their own machine through the helper, so this changes the button, not what opens. Everyone can still choose their own on their profile.",
+        "builtIn": "PrusaSlicer, the built-in default"
       }
     },
     "save": "Save",
@@ -463,7 +484,9 @@
   "slicer": {
     "openIn": "Open in {slicer}",
     "send": "Send {ref} to the slicer",
-    "help": "Opens {slicer} on <strong>this</strong> machine. Needs the one-time helper — see <setup>the setup</setup>. Nothing happens if it is not installed — the download beside this works anywhere."
+    "help": "Opens {slicer} on <strong>this</strong> machine. Needs the one-time helper — see <setup>the setup</setup>. Nothing happens if it is not installed — the download beside this works anywhere.",
+    "openInAny": "Open in your slicer",
+    "helpAny": "Opens your slicer on <strong>this</strong> machine. Needs the one-time helper — see <setup>the setup</setup>. Nothing happens if it is not installed — the download beside this works anywhere."
   },
   "viewer": {
     "aria": "3D view of {filename}. Drag to rotate.",
@@ -484,7 +507,9 @@
     "body": "The viewer downloads the whole model and rebuilds every triangle of it on this machine. At {size} that is a long download and a tab that stops answering, so it is not started.",
     "browserHandles": "A browser handles",
     "thisModel": "This model",
-    "nothingWrong": "Nothing is wrong with the file. It is stored whole and it prints exactly as it would have. <strong>Download</strong> and <strong>Open in {slicer}</strong> both work on it — a slicer is built for meshes this size and a browser is not."
+    "nothingWrong": "Nothing is wrong with the file. It is stored whole and it prints exactly as it would have. <strong>Download</strong> and <strong>Open in {slicer}</strong> both work on it — a slicer is built for meshes this size and a browser is not.",
+    "nothingWrongAny": "Nothing is wrong with the file. It is stored whole and it prints exactly as it would have. <strong>Download</strong> and <strong>Open in your slicer</strong> both work on it — a slicer is built for meshes this size and a browser is not.",
+    "nothingWrongDownload": "Nothing is wrong with the file. It is stored whole and it prints exactly as it would have. <strong>Download</strong> works on it, and so does any slicer — a slicer is built for meshes this size and a browser is not."
   },
   "queue": {
     "kicker": "Printer view · the machine by the window",
@@ -563,5 +588,9 @@
       "cancel": "Cancel",
       "pickFile": "Pick a file to continue."
     }
+  },
+  "slicerChoice": {
+    "other": "Another slicer",
+    "none": "No slicer button"
   }
 }

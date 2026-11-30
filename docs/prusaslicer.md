@@ -5,7 +5,9 @@
 Every ticket has an **Open in PrusaSlicer** control. Clicking it fetches the
 model and opens it in PrusaSlicer on the machine you clicked from, or in
 another slicer if you configure one (see
-[OrcaSlicer, and other slicers](#orcaslicer-and-other-slicers)). This page is
+[OrcaSlicer, and other slicers](#orcaslicer-and-other-slicers)). The control is
+named for the slicer you chose on your profile — [or left off](#the-buttons-label)
+if you never use it. This page is
 how to set that up once, on [Linux](#setup-linux) or [Windows](#windows), and
 why it works the way it does.
 
@@ -282,6 +284,21 @@ A profile it does not know is refused by name.
 
 Tested by hand: PrusaSlicer on Linux, and ElegooSlicer on Windows 11. The other
 rows have not been clicked through yet — a report either way is welcome.
+
+### The button's label
+
+The app cannot see which slicer is on your machine, so the control names the
+one you choose on your profile (`/me`, **Slicer**): one of the five above,
+**Another slicer** (*Open in your slicer*), or **No slicer button**, which
+leaves only Download on your tickets. Nobody's choice is the instance's
+default, which the owner sets under **Settings**
+(or [`DEFAULT_SLICER`](deployment.md#the-owners-settings)), and PrusaSlicer until they do.
+
+It is the label only. The link is the same whatever it says, and the helper
+opens what its own `slicer.conf` says, so choose the same slicer in both
+places — `/me` shows the `PPP_SLICER_PROFILE` that goes with your choice. For
+**Another slicer**, give the helper `PPP_SLICER_PATH` and the profile whose
+arguments it takes, usually `orca` (the file on its own).
 
 OrcaSlicer also has its own `orcaslicer://open?file=` scheme, and unlike
 PrusaSlicer it is not obviously locked to an allowlist — if a future version

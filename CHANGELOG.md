@@ -5,6 +5,20 @@ Notable changes. Every entry names a released version; deployments pin
 
 ## Unreleased
 
+### Added
+
+- **The slicer button follows your slicer** (#102). On your profile, choose
+  which slicer a ticket's *Open in …* button names — PrusaSlicer, OrcaSlicer,
+  ElegooSlicer, Bambu Studio, UltiMaker Cura or another one (*Open in your
+  slicer*) — or **No slicer button**, which leaves only Download. The profile
+  says which `PPP_SLICER_PROFILE` to give the helper for the same slicer.
+  Whoever has not chosen gets the instance's default, which the owner sets
+  under **Settings** (or pins with `DEFAULT_SLICER`), and PrusaSlicer until
+  then, so nothing looks different until somebody chooses. The label is all
+  that changes: the link is the same, and the helper opens what its own
+  `slicer.conf` says. One additive migration (a nullable column on `user`);
+  rolling back puts every button back to *Open in PrusaSlicer*.
+
 ### Changed
 
 - **The print-request track is in the reader's language** (#103, #135). The

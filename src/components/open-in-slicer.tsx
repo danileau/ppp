@@ -2,16 +2,10 @@ import { getTranslations } from "next-intl/server";
 
 import { storyRef } from "@/lib/scope";
 import { mintSlicerToken } from "@/lib/slicer-token";
+import { SLICER_NAME, isSlicerProfile, type SlicerChoice } from "@/lib/slicers";
 
 /**
- * The slicer this opens, by its own name in every language. The 3D viewer's
- * notice on a model too large to preview names this control, so the ticket
- * page hands it the same name (src/components/model-too-large.tsx).
- */
-export const SLICER_NAME = "PrusaSlicer";
-
-/**
- * "Open in PrusaSlicer" — a link to the `ppp://` scheme a helper on the
+ * "Open in PrusaSlicer" (or the reader's own slicer) — a link to the `ppp://` scheme a helper on the
  * viewer's own machine handles.
  *
  * Why a bare `<a>` to a custom scheme rather than a download, a signed URL, or
@@ -49,6 +43,11 @@ export const SLICER_NAME = "PrusaSlicer";
  * slicer on it. Putting it behind this disclosure would have hidden the plain
  * answer behind the clever one.
  *
+ * It names the slicer the reader chose on /me, else the instance's default,
+ * else PrusaSlicer (`slicerFor` in src/lib/slicers.ts) — the label only: the
+ * link is the same, and the helper opens what its own slicer.conf says. A
+ * reader who chose no button gets none, and Download is the whole answer.
+ *
  * Its words are `slicer` in messages/, with the slicer's name put in rather
  * than translated: it is a product's name. The helper itself, and everything
  * it prints, stays English (docs/i18n.md).
@@ -56,20 +55,26 @@ export const SLICER_NAME = "PrusaSlicer";
 export async function OpenInSlicer({
   storyId,
   userId,
+  slicer,
 }: {
   storyId: number;
   /** Who the link credential is minted for. */
   userId: string;
+  /** The reader's slicer, resolved (`slicerFor`). */
+  slicer: SlicerChoice;
 }) {
+  // No control, and no credential minted for one.
+  if (slicer === "none") return null;
   const token = mintSlicerToken(userId, storyId);
   const t = await getTranslations("slicer");
+  const name = isSlicerProfile(slicer) ? SLICER_NAME[slicer] : null;
 
   return (
     <details className="group mt-[13.2px]">
       <summary className="stamp inline-flex cursor-pointer list-none items-center gap-[8px] rounded-chip border-[3px] border-ink bg-porcelain px-[15px] py-[8px] text-[14px] font-bold text-ink hover:bg-sun">
         {/* An unadorned wedge, not a brand mark — nothing here claims to be Prusa's. */}
         <span aria-hidden className="font-mono text-[15px] leading-none">▸</span>
-        {t("openIn", { slicer: SLICER_NAME })}
+        {name ? t("openIn", { slicer: name }) : t("openInAny")}
       </summary>
 
       <div className="mt-[8.8px] rounded-card border-[3px] border-ink bg-cream-2 p-[13.2px]">
@@ -80,8 +85,8 @@ export async function OpenInSlicer({
           {t("send", { ref: storyRef(storyId) })}
         </a>
         <p className="m-0 mt-[8.8px] font-mono text-[11px] leading-[1.5] text-ink-2">
-          {t.rich("help", {
-            slicer: SLICER_NAME,
+          {t.rich(name ? "help" : "helpAny", {
+            slicer: name ?? "",
             strong: (chunks) => <strong>{chunks}</strong>,
             setup: (chunks) => (
               <a

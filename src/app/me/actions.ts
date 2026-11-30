@@ -11,6 +11,7 @@ import { requireFreshAuth } from "@/lib/reauth";
 import { record } from "@/lib/audit";
 import { OIDC_PROVIDER_ID, authMethods, oidcConfig } from "@/lib/auth-methods";
 import { offeredLocales } from "@/i18n/catalogue";
+import { isSlicerChoice } from "@/lib/slicers";
 
 /**
  * Your own language, from the picker on /me: a code from messages/, or empty
@@ -38,6 +39,26 @@ export async function setLanguageAction(formData: FormData): Promise<void> {
   // Back to the picker, which the next render reads in the language just
   // chosen — that is the confirmation.
   redirect("/me#language");
+}
+
+/**
+ * Your own slicer, from the picker on /me (#102): one of `SLICER_CHOICES`, or
+ * empty for the instance's default, stored as null.
+ *
+ * Yours only, as the language is — the id comes from the session — and only a
+ * choice this version offers; anything else is refused whole, nothing saved.
+ * Not on the audit trail either: it changes one button's label on your own
+ * pages, and the link behind it is the same whatever it says.
+ */
+export async function setSlicerAction(formData: FormData): Promise<void> {
+  const user = await requireUser("/me");
+  const value = formData.get("slicer");
+  if (typeof value !== "string" || (value !== "" && !isSlicerChoice(value))) {
+    redirect("/me?slicer=refused#slicer");
+  }
+  await db.user.update({ where: { id: user.id }, data: { preferredSlicer: value === "" ? null : value } });
+  revalidatePath("/me");
+  redirect("/me#slicer");
 }
 
 /**
