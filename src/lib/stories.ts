@@ -5,7 +5,7 @@ import type { Prisma, StoryStatus } from "@prisma/client";
 
 import { db } from "@/lib/db";
 import { record } from "@/lib/audit";
-import { notify, printerName, printerOwner } from "@/lib/authz";
+import { notify, notifyAdmins, printerName } from "@/lib/authz";
 import {
   AuthzError,
   FLOW,
@@ -572,7 +572,6 @@ export async function withdrawStory(actor: Actor, id: number) {
   }
 
   const ref = storyRef(story.id);
-  const owner = await printerOwner();
 
   await db.story.delete({ where: { id: story.id } });
 
@@ -585,18 +584,13 @@ export async function withdrawStory(actor: Actor, id: number) {
     console.error(`[withdraw] ${ref}: object ${story.storageKey} not removed`, error);
   }
 
-  // Tell the printer owner when they had it in hand — a request still waiting
-  // on them, or one they had already accepted and were on the hook for.
-  if (
-    owner &&
-    (story.status === "Requested" || story.status === "Accepted") &&
-    owner.id !== actor.id
-  ) {
-    await notify({
-      recipientId: owner.id,
-      actorId: actor.id,
-      message: { key: "storyWithdrawn", values: { actor: actor.name, ref, title: story.title } },
-    });
+  // Tell whoever runs the printer when they had it in hand — a request still
+  // waiting on them, or one they had already accepted and were on the hook for.
+  if (story.status === "Requested" || story.status === "Accepted") {
+    await notifyAdmins(
+      { actorId: actor.id, message: { key: "storyWithdrawn", values: { actor: actor.name, ref, title: story.title } } },
+      { skipActor: true },
+    );
   }
 
   await record({
@@ -739,15 +733,10 @@ export async function requeueStory(
   const changed = (["title", "material", "colorName", "quantity", "priority", "tip", "note", "printSettings", "modelPageUrl"] as const)
     .filter((key) => (key === "title" ? title : wish[key]) !== src[key]);
 
-  const owner = await printerOwner();
-  if (owner && owner.id !== actor.id) {
-    await notify({
-      recipientId: owner.id,
-      actorId: actor.id,
-      storyId: created.id,
-      message: { key: "storyRequeued", values: { actor: actor.name, title } },
-    });
-  }
+  await notifyAdmins(
+    { actorId: actor.id, storyId: created.id, message: { key: "storyRequeued", values: { actor: actor.name, title } } },
+    { skipActor: true },
+  );
 
   await record({
     action: "story.requeued",
@@ -815,16 +804,13 @@ export async function changeStoryPriority(actor: Actor, id: number, rawPriority:
   });
 
   // The other side, the same direction a comment travels.
-  const recipientId =
-    actor.role === "admin" ? story.uploaderId : (await printerOwner())?.id;
-  if (recipientId && recipientId !== actor.id) {
-    await notify({
-      recipientId,
-      actorId: actor.id,
-      storyId: story.id,
-      message: { key: "storyPriority", values: { actor: firstName(actor.name), title: story.title, priority } },
-    });
-  }
+  const priorityMessage = {
+    actorId: actor.id,
+    storyId: story.id,
+    message: { key: "storyPriority", values: { actor: firstName(actor.name), title: story.title, priority } },
+  } as const;
+  if (actor.role !== "admin") await notifyAdmins(priorityMessage, { skipActor: true });
+  else if (story.uploaderId !== actor.id) await notify({ ...priorityMessage, recipientId: story.uploaderId });
 
   await record({
     action: "story.priority_changed",
@@ -893,18 +879,14 @@ export async function addComment(actor: Actor, id: number, rawBody: unknown) {
   });
 
   // Whoever is not the author. An admin writing tells the uploader; a client
-  // writing tells the printer owner.
-  const recipientId =
-    actor.role === "admin" ? story.uploaderId : (await printerOwner())?.id;
-
-  if (recipientId && recipientId !== actor.id) {
-    await notify({
-      recipientId,
-      actorId: actor.id,
-      storyId: story.id,
-      message: { key: "storyCommented", values: { actor: firstName(actor.name), title: story.title } },
-    });
-  }
+  // writing tells everyone who runs the printer.
+  const commentMessage = {
+    actorId: actor.id,
+    storyId: story.id,
+    message: { key: "storyCommented", values: { actor: firstName(actor.name), title: story.title } },
+  } as const;
+  if (actor.role !== "admin") await notifyAdmins(commentMessage, { skipActor: true });
+  else if (story.uploaderId !== actor.id) await notify({ ...commentMessage, recipientId: story.uploaderId });
 
   await record({
     action: "comment.added",

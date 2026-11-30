@@ -49,8 +49,12 @@ model User {
   /// a safety net only — `databaseHooks.user.create.before` always sets it.
   initials String @default("??")
 
-  /// Exactly one `admin` exists; enforced by the partial unique index
-  /// `user_single_admin`, added in the enforce_single_admin migration.
+  /// `admin` runs the printer; there is at least one (#129). The first, by
+  /// `createdAt`, is the one the app names as the printer owner. More are
+  /// made only by promoting a member on the guest list (src/lib/roles.ts),
+  /// which also keeps the last one from being demoted. Until #129 a partial
+  /// unique index (`user_single_admin`) allowed exactly one; the
+  /// allow_co_admins migration dropped it.
   role Role @default(client)
 
   /// Who invited this user. Null for the seeded admin only.

@@ -1,0 +1,15 @@
+-- Co-admins (#129): more than one person may run the printer.
+--
+-- Drops the partial unique index that allowed exactly one admin row. What it
+-- guarded against — a bug minting a second admin — is now a feature with one
+-- way in: an admin promoting a member on the guest list, after a fresh
+-- sign-in, on the audit trail. The rule that replaces it is "at least one",
+-- held by that action in a transaction that locks every admin row
+-- (src/lib/roles.ts), since nobody may demote themselves and the last admin
+-- cannot be demoted by anyone.
+--
+-- Safe to roll back over: the previous image never names the index, and with
+-- one admin it behaves as before. With several, it treats the earliest as the
+-- printer owner for notifications only by chance (it asks for "an" admin), so
+-- demote the others first — docs/deployment.md says so.
+DROP INDEX IF EXISTS "user_single_admin";

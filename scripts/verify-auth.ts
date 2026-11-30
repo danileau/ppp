@@ -15,7 +15,6 @@
  */
 import "./_env";
 import { readdirSync, readFileSync } from "node:fs";
-import { PrismaClient } from "@prisma/client";
 import { db } from "../src/lib/db";
 import { createInvite, mailConfigured } from "../src/lib/invites";
 import { issuePasswordSetupUrl } from "../src/lib/password-reset";
@@ -606,28 +605,17 @@ async function main() {
   check("as the admin, not as a client", ownerHome.includes("The guest list"));
 
   // --------------------------------------------------------------------------
-  section("13. the database itself permits only one admin");
-  check("exactly one admin exists",
+  section("13. one admin to begin with; more only from the guest list (#129)");
+  check("exactly one admin exists: the seed's",
         (await db.user.count({ where: { role: "admin" } })) === 1);
-  // A client with logging off: the constraint violation below is the expected
-  // result, and the shared client would print it as though something broke.
-  const quiet = new PrismaClient({ log: [] });
-  let rejected = false;
-  try {
-    await quiet.user.create({
-      data: {
-        email: "usurper@nowhere.test",
-        name: "Usurper",
-        initials: "US",
-        role: "admin",
-      },
-    });
-  } catch {
-    rejected = true;
-  } finally {
-    await quiet.$disconnect();
-  }
-  check("a second admin row is rejected by the partial unique index", rejected);
+  // The partial unique index that allowed exactly one is gone: co-admins are
+  // made on the guest list, by an admin, and verify:queue drives that. What
+  // is left to pin here is that the index really was dropped, so a promotion
+  // is not refused by a constraint the app no longer means.
+  const [{ present }] = await db.$queryRawUnsafe<Array<{ present: boolean }>>(
+    `SELECT to_regclass('"user_single_admin"') IS NOT NULL AS present`,
+  );
+  check("the one-admin index is gone", present === false);
 
   // ------------------------------------------------------------------------
   section("15. languages: English word for word, and every file in messages/ for whoever asks");

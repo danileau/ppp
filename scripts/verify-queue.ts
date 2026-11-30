@@ -143,15 +143,17 @@ async function main() {
   await db.session.deleteMany();
   await db.invite.deleteMany();
   await db.user.deleteMany({ where: { role: "client" } });
+  // Co-admins a killed run promoted (#129) and never put back.
+  await db.user.deleteMany({ where: { role: "admin", email: { endsWith: "@office.example" } } });
 
-  const admin = await db.user.findFirst({ where: { role: "admin" } });
+  const admin = await db.user.findFirst({ where: { role: "admin" }, orderBy: { createdAt: "asc" } });
   if (!admin) throw new Error("No admin — run npm run db:seed");
   const ayla = await db.user.create({
     data: { email: "ayla@office.example", name: "Ayla Berg", initials: "AY",
             role: "client", emailVerified: true, invitedById: admin.id },
   });
 
-  const ruben = await signIn(admin);
+  let ruben = await signIn(admin);
   const client = await signIn(ayla);
   console.info(`  admin=${admin.email}  client=${ayla.email}`);
 
@@ -577,6 +579,115 @@ async function main() {
   check("the restore is audited",
         (await db.auditEvent.count({
           where: { action: "access.restored", subject: goner.email } })) === 1);
+
+  // ------------------------------------------------------------------
+  section("co-admins: a member made an admin, and back (#129)");
+  {
+    // Fresh sessions: making an admin asks for a sign-in under five minutes old.
+    ruben = await signIn(admin);
+    const sam = await db.user.create({
+      data: { email: "sam@office.example", name: "Sam Ito", initials: "SI",
+              role: "client", emailVerified: true, invitedById: admin.id },
+    });
+    let samB = await signIn(sam);
+    /** The index of the form on the guest list for `userId`'s role. */
+    const roleForm = (html: string, userId: string) =>
+      (html.match(/<form\b[\s\S]*?<\/form>/g) ?? []).findIndex(
+        (f) => f.includes('name="role"') && f.includes(`value="${userId}"`));
+    const roleOf = async (id: string) => (await db.user.findUniqueOrThrow({ where: { id } })).role;
+
+    let list = await (await ruben.go(`${APP}/admin/invites`)).text();
+    check("a member's row offers \"Make an admin?\"", list.includes("Make an admin?") && roleForm(list, sam.id) >= 0);
+    check("an admin's own row is not on their guest list, so there is no control for their own role",
+          !list.includes(`value="${admin.id}"`));
+
+    const clientTry = new FormData();
+    clientTry.set("userId", sam.id);
+    clientTry.set("role", "admin");
+    await client.raw(`${APP}/admin/invites`, { method: "POST", body: clientTry });
+    check("a member cannot make anybody an admin", (await roleOf(sam.id)) === "client");
+
+    const promoted = await ruben.submit(`${APP}/admin/invites`, list, roleForm(list, sam.id), {});
+    check("the owner makes Sam an admin", promoted.status < 400 && (await roleOf(sam.id)) === "admin", `status ${promoted.status}`);
+    check("on the audit trail, from member to admin",
+          (await db.auditEvent.count({ where: { action: "user.role_changed", actorId: admin.id, subject: sam.email,
+            detail: { path: ["to"], equals: "admin" } } })) === 1);
+    check("which signs Sam out everywhere", (await db.session.count({ where: { userId: sam.id } })) === 0);
+    samB = await signIn(sam);
+    check("and signed in again, Sam has the pass", (await samB.go(`${APP}/queue`)).status === 200);
+    list = await (await ruben.go(`${APP}/admin/invites`)).text();
+    check("the guest list marks Sam an admin, with no reset or suspend control on the row",
+          list.includes("Make a member?") &&
+            !(list.match(/<form\b[\s\S]*?<\/form>/g) ?? []).some(
+              (f) => f.includes(`value="${sam.id}"`) && (f.includes('name="revoke"') || !f.includes('name="role"'))));
+
+    // Every admin hears about a member's request and comment.
+    const asked = await makeStory(ayla.id, "For both of you", "Requested");
+    const page = await (await client.go(`${APP}/story/${asked.id}`)).text();
+    await client.submit(`${APP}/story/${asked.id}`, page, formIndexContaining(page, 'name="body"'), { body: "Either of you is fine." });
+    check("a member's comment reaches every admin",
+          (await db.notification.count({ where: { storyId: asked.id, recipientId: admin.id } })) === 1 &&
+            (await db.notification.count({ where: { storyId: asked.id, recipientId: sam.id } })) === 1);
+    const samPage = await (await samB.go(`${APP}/story/${asked.id}`)).text();
+    await samB.submit(`${APP}/story/${asked.id}`, samPage, formIndexContaining(samPage, 'name="body"'), { body: "On it." });
+    check("a co-admin's reply reaches the member, as the owner's does",
+          (await db.notification.count({ where: { storyId: asked.id, recipientId: ayla.id } })) === 1);
+    check("and not the other admin: the reply is between the ticket and its requester",
+          (await db.notification.count({ where: { storyId: asked.id, recipientId: admin.id } })) === 1);
+
+    // The guards hold for a crafted post as well as for the page.
+    const samList = await (await samB.go(`${APP}/admin/invites`)).text();
+    const self = await samB.submit(`${APP}/admin/invites`, samList, roleForm(samList, admin.id), { userId: sam.id, role: "client" });
+    check("nobody changes their own role", (await roleOf(sam.id)) === "admin" && (await self.text()).includes("your own role"));
+    await ruben.submit(`${APP}/admin/invites`, list, formIndexContaining(list, 'name="revoke"'), { userId: sam.id, revoke: "true" });
+    check("an admin cannot be suspended — make them a member first",
+          (await db.user.findUniqueOrThrow({ where: { id: sam.id } })).banned !== true);
+    const resets = await db.auditEvent.count({ where: { action: "password.reset_requested" } });
+    await ruben.submit(`${APP}/admin/invites`, list, formIndexContaining(list, `value="${ayla.id}"`), { userId: sam.id });
+    check("nor is an admin's password reset from the guest list",
+          (await db.auditEvent.count({ where: { action: "password.reset_requested" } })) === resets);
+
+    // The seed runs on every deploy, with ADMIN_EMAIL naming the owner. A
+    // co-admin must not make it fail — a deploy would stop at the migrator.
+    const seed = (email: string) => {
+      try {
+        execFileSync("node_modules/.bin/tsx", ["prisma/seed.ts"], {
+          encoding: "utf8",
+          env: { ...process.env, ADMIN_EMAIL: email, ADMIN_NAME: admin.name },
+          stdio: ["ignore", "pipe", "pipe"],
+        });
+        return "ok";
+      } catch (e) {
+        return String((e as { stderr?: string }).stderr ?? e);
+      }
+    };
+    const seeded = seed(admin.email);
+    check("a deploy's seed runs with a co-admin present", seeded === "ok", seeded.slice(-300));
+    const stranger = seed("nobody@office.example");
+    check("and still refuses an ADMIN_EMAIL that names nobody here",
+          stranger.includes("ADMIN_EMAIL names nobody") && !(await db.user.findUnique({ where: { email: "nobody@office.example" } })),
+          stranger.slice(-300));
+
+    // Two admins demoting each other at once must not leave none.
+    const [byRuben, bySam] = [roleForm(list, sam.id), roleForm(samList, admin.id)];
+    await Promise.all([
+      ruben.submit(`${APP}/admin/invites`, list, byRuben, {}),
+      samB.submit(`${APP}/admin/invites`, samList, bySam, {}),
+    ]);
+    const left = await db.user.count({ where: { role: "admin", id: { in: [admin.id, sam.id] } } });
+    check("two admins demoting each other at once leave exactly one", left === 1, `${left} admins left`);
+    check("and each change that happened is on the trail",
+          (await db.auditEvent.count({ where: { action: "user.role_changed", detail: { path: ["to"], equals: "client" } } })) === 1);
+
+    const afterRace = seed(admin.email);
+    check("the seed runs whichever of them won, the owner demoted included", afterRace === "ok", afterRace.slice(-300));
+
+    // Put the owner back if Sam won, and take Sam out.
+    if ((await roleOf(admin.id)) !== "admin") await db.user.update({ where: { id: admin.id }, data: { role: "admin" } });
+    await db.user.delete({ where: { id: sam.id } });
+    ruben = await signIn(admin);
+    check("one admin again, the owner", (await db.user.count({ where: { role: "admin" } })) === 1 && (await roleOf(admin.id)) === "admin");
+  }
 
   // ------------------------------------------------------------------
   section("Done is the end of the line, and leaves the rail");

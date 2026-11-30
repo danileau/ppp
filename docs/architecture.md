@@ -547,7 +547,7 @@ side:
 prisma/
   schema.prisma          auth tables (Better Auth's shapes) + domain models
   migrations/            one directory per change; each must leave the previous image working
-  seed.ts                bootstraps the single admin, prints its setup link (or, SSO-only, whether the owner is connected)
+  seed.ts                bootstraps the first admin, prints its setup link (or, SSO-only, whether the owner is connected)
   reset-token.ts         set-password token format, shared with the app
 src/lib/
   auth.ts                Better Auth config — the invite gate lives here

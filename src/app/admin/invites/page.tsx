@@ -12,6 +12,7 @@ import { AppHeader } from "@/components/app-header";
 import { Kicker, Notice, StatusChip } from "@/components/ui";
 import { InviteForm } from "./invite-form";
 import { ResetPassword } from "@/components/reset-password";
+import { MemberRole } from "@/components/member-role";
 import { MemberAccess } from "@/components/member-access";
 import { resendInviteAction, revokeInviteAction } from "./actions";
 
@@ -62,23 +63,26 @@ export default async function InvitesPage() {
       take: 100,
       include: { invitedBy: { select: { name: true } } },
     }),
+    // Everybody but you: the members, and since #129 any other admins, who
+    // are listed so they can be made members again.
     db.user.findMany({
-      where: { role: "client" },
-      orderBy: { name: "asc" },
-      select: { id: true, name: true, email: true, initials: true, banned: true },
+      where: { id: { not: admin.id } },
+      orderBy: [{ role: "desc" }, { name: "asc" }],
+      select: { id: true, name: true, email: true, initials: true, banned: true, role: true },
     }),
   ]);
   const members = memberList.length;
 
   const open = invites.filter((i) => stateOf(i) === "Pending");
 
-  // Passwords off and the owner not connected to the provider: nobody can sign
-  // in as the owner once this session ends. Said here, where the owner looks.
+  // Passwords off and you not connected to the provider: you cannot sign in
+  // again once this session ends. Said here, where an admin looks. Per admin
+  // since #129 — another admin's connection does not get you back in.
   const sso = oidcConfig();
   const ownerStranded =
     sso !== null &&
     !authMethods().local &&
-    (await db.account.count({ where: { ...currentIssuerAccounts(sso.issuer), user: { role: "admin" } } })) === 0;
+    (await db.account.count({ where: { ...currentIssuerAccounts(sso.issuer), userId: admin.id } })) === 0;
   const ssoWords = ownerStranded ? await getTranslations() : null;
 
   return (
@@ -128,6 +132,11 @@ export default async function InvitesPage() {
                   <div className="min-w-[180px] flex-[1_1_240px]">
                     <p className="m-0 font-display text-[17px] text-ink">
                       {m.name}
+                      {m.role === "admin" && (
+                        <span className="ml-[8px] rounded-chip border-2 border-ink bg-sun px-[8px] py-[1px] font-mono text-[10.5px] font-bold uppercase tracking-[0.06em] text-ink">
+                          Admin
+                        </span>
+                      )}
                       {m.banned && (
                         <span className="ml-[8px] rounded-chip border-2 border-ink bg-cream-3 px-[8px] py-[1px] font-mono text-[10.5px] font-bold uppercase tracking-[0.06em] text-ink-2">
                           Suspended
@@ -146,19 +155,28 @@ export default async function InvitesPage() {
                       Their prints
                     </Link>
                     {/* No passwords, no resets: with local sign-in off the
-                        link this mints would lead to an endpoint that refuses. */}
-                    {authMethods().local && (
+                        link this mints would lead to an endpoint that refuses.
+                        Not for another admin either: a reset link for them is
+                        a way into their account, and admins look after their
+                        own (#129). Nor is suspending one — make them a member
+                        first. */}
+                    {authMethods().local && m.role !== "admin" && (
                       <ResetPassword
                         userId={m.id}
                         name={m.name.split(" ")[0] ?? m.name}
                         expiresInMinutes={RESET_TTL_MINUTES}
                       />
                     )}
-                    <MemberAccess
-                      userId={m.id}
-                      name={m.name.split(" ")[0] ?? m.name}
-                      suspended={m.banned === true}
-                    />
+                    {!m.banned && (
+                      <MemberRole userId={m.id} name={m.name.split(" ")[0] ?? m.name} admin={m.role === "admin"} />
+                    )}
+                    {m.role !== "admin" && (
+                      <MemberAccess
+                        userId={m.id}
+                        name={m.name.split(" ")[0] ?? m.name}
+                        suspended={m.banned === true}
+                      />
+                    )}
                   </div>
                 </div>
               ))}
