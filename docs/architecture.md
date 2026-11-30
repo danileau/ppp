@@ -648,6 +648,7 @@ scripts/
   security-probe.ts      OWASP-mapped security probes
   check-secrets.ts       credential shapes in tracked files; also the pre-commit hook
   check-links.ts         internal markdown links and anchors
+  check-contrast.ts      every text-on-fill pair against WCAG AA
   use-container-env.ts   points the host-side suites at the running stack
   vendor-swagger.ts      copies Swagger UI into public/docs at build time
   export-storage.ts      the one-shot copy of models out of the old object store

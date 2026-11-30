@@ -74,6 +74,13 @@ jobs:
       # component that asks for a message group its screen does not send.
       - name: Translations against English
         run: npm run check:messages
+      # Contrast drifts as quietly: a token nudged for one screen, and a pair on
+      # another drops below AA. Every text-on-fill pair the source writes — on
+      # one element, or inside a fill in the JSX — and every keyline and focus
+      # ring on the grounds they sit on. A pair below AA fails, unless it is one
+      # of the two frozen at today's ratio, and then only if it gets worse (#124).
+      - name: Contrast
+        run: npm run check:contrast
       # The wizards are shell, and nothing else in this job executes shell.
       # Each test file runs its script in a sandbox: a temp directory, stub
       # executables for docker, gh and curl, and a PATH that holds only those

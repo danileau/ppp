@@ -15,9 +15,9 @@
 #      did not put back. Another ppp stack (yours, a try-out) is not a reason
 #      to refuse: the container names are fixed, so only one stack can exist,
 #      and that one is stopped and set aside for the run (step 3).
-#   2. The static gates — typecheck, links, translations, secrets, trivy, the
-#      upload validator — BEFORE touching any env file, so the secret scanner
-#      sees your real .env* and not a generated one.
+#   2. The static gates — typecheck, links, translations, contrast, secrets,
+#      trivy, the upload validator — BEFORE touching any env file, so the
+#      secret scanner sees your real .env* and not a generated one.
 #   3. Saves .env, .env.backup and .env.docker, writes a throwaway .env.docker,
 #      stops any other ppp stack and renames its containers out of the way, and
 #      raises the stack under its own project name on a data directory outside
@@ -476,6 +476,7 @@ echo "${B}ppp full test${R}  ${DIM}· $ROOT · logs in $OUT${R}"
 step typecheck npm run -s typecheck || true
 step check-links npm run -s check:links || true
 step check-messages npm run -s check:messages || true
+step check-contrast npm run -s check:contrast || true
 # Untranslated keys pass the gate by design (docs/i18n.md: an English-only
 # change must not wait on a translator), so a PASS alone would bury them in a
 # log. The checker's last line counts them; say so in the summary. awk, not

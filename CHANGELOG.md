@@ -15,6 +15,16 @@ Notable changes. Every entry names a released version; deployments pin
   a server action says back, the API's refusals and the Activity panel stay
   English for now.
 
+- **Seven places where text was below WCAG AA contrast now clear it**
+  (#124, #140). Three colour values changed, and nothing else: `ink-3`, the
+  muted meta lines, is darker along its own hue (`#8a7a6c` → `#6f6257`);
+  `ink` is a deeper warm black (`#221a14` → `#120d0a`), so the focus ring
+  shows on the header's band; and `cherry` is a deeper red (`#e4322f` →
+  `#de201d`), so a cherry hover carries cream and a cherry link reads on
+  cream. Two stay below AA, frozen in the new `npm run check:contrast`
+  until a class change settles them: ink on the cherry chips, and the drop
+  zone's line while a file is dragged over it.
+
 ### Fixed
 
 - **The deploy wizard could not read the release list under sudo on
