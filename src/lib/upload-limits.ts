@@ -95,9 +95,58 @@ export const VIEWER_MAX_BYTES = 50 * 1024 * 1024;
 
 export const ACCEPTED_EXTENSIONS = [".stl", ".3mf"] as const;
 
-/** Bytes as a person would say them. Shared so the form and the API agree. */
-export function formatBytes(n: number): string {
-  if (n < 1024) return `${n} B`;
-  if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
-  return `${(n / (1024 * 1024)).toFixed(1)} MB`;
+/**
+ * How a language other than English writes a size: its own decimal separator
+ * (`Intl.NumberFormat` in `locale`), and its own words for the units with the
+ * number put in by `say` — `units.bytes` in messages/, so whether French
+ * writes "Mo", and with which space before it, is the translator's call
+ * rather than this module's. A function rather than three strings because the
+ * catalogue's messages carry the number in place (`{size} Mo`), and only a
+ * translator holding them can fill one in.
+ *
+ * The server builds one with `bytesVoice()` (src/i18n/server.ts); the request
+ * form, a client component, builds its own from `useLocale` and
+ * `useTranslations("units.bytes")`, since a function cannot travel as a prop.
+ */
+export type BytesVoice = {
+  locale: string;
+  say: (unit: "b" | "kb" | "mb", size: string) => string;
+};
+
+/**
+ * Bytes as a person would say them. Shared so the form and the API agree.
+ *
+ * In English unless `voice` names another language — the same rule, and for
+ * the same reason, as `relativeTime` in src/lib/catalog.ts: the API, the
+ * OpenAPI document and every log line call this without one and keep exactly
+ * the English they always had, and so does a page read in English, byte for
+ * byte. The thresholds and the one decimal are the same in every language.
+ */
+export function formatBytes(n: number, voice?: BytesVoice): string {
+  const other = voice && voice.locale !== "en" ? voice : null;
+  if (!other) {
+    if (n < 1024) return `${n} B`;
+    if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
+    return `${(n / (1024 * 1024)).toFixed(1)} MB`;
+  }
+  if (n < 1024) return other.say("b", new Intl.NumberFormat(other.locale, { useGrouping: false }).format(n));
+  if (n < 1024 * 1024) return other.say("kb", oneDecimal(n / 1024, other.locale));
+  return other.say("mb", oneDecimal(n / (1024 * 1024), other.locale));
+}
+
+/**
+ * A number with exactly one decimal, as `toFixed(1)` writes it in English and
+ * as `locale` writes it otherwise ("3,6" in French). No grouping in either:
+ * `toFixed` never groups, and a size of 1023.9 KB should not grow a comma in
+ * one language and not another. `formatBytes` uses it, and so does the
+ * "3.6×" beside a model too large to preview (ModelTooLarge,
+ * src/components/model-too-large.tsx).
+ */
+export function oneDecimal(x: number, locale?: string): string {
+  if (!locale || locale === "en") return x.toFixed(1);
+  return new Intl.NumberFormat(locale, {
+    minimumFractionDigits: 1,
+    maximumFractionDigits: 1,
+    useGrouping: false,
+  }).format(x);
 }

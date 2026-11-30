@@ -1,5 +1,14 @@
+import { getTranslations } from "next-intl/server";
+
 import { storyRef } from "@/lib/scope";
 import { mintSlicerToken } from "@/lib/slicer-token";
+
+/**
+ * The slicer this opens, by its own name in every language. The 3D viewer's
+ * notice on a model too large to preview names this control, so the ticket
+ * page hands it the same name (src/components/model-too-large.tsx).
+ */
+export const SLICER_NAME = "PrusaSlicer";
 
 /**
  * "Open in PrusaSlicer" — a link to the `ppp://` scheme a helper on the
@@ -39,8 +48,12 @@ import { mintSlicerToken } from "@/lib/slicer-token";
  * no helper at all, for the printer owner who is not at the machine with the
  * slicer on it. Putting it behind this disclosure would have hidden the plain
  * answer behind the clever one.
+ *
+ * Its words are `slicer` in messages/, with the slicer's name put in rather
+ * than translated: it is a product's name. The helper itself, and everything
+ * it prints, stays English (docs/i18n.md).
  */
-export function OpenInSlicer({
+export async function OpenInSlicer({
   storyId,
   userId,
 }: {
@@ -49,13 +62,14 @@ export function OpenInSlicer({
   userId: string;
 }) {
   const token = mintSlicerToken(userId, storyId);
+  const t = await getTranslations("slicer");
 
   return (
     <details className="group mt-[13.2px]">
       <summary className="stamp inline-flex cursor-pointer list-none items-center gap-[8px] rounded-chip border-[3px] border-ink bg-porcelain px-[15px] py-[8px] text-[14px] font-bold text-ink hover:bg-sun">
         {/* An unadorned wedge, not a brand mark — nothing here claims to be Prusa's. */}
         <span aria-hidden className="font-mono text-[15px] leading-none">▸</span>
-        Open in PrusaSlicer
+        {t("openIn", { slicer: SLICER_NAME })}
       </summary>
 
       <div className="mt-[8.8px] rounded-card border-[3px] border-ink bg-cream-2 p-[13.2px]">
@@ -63,21 +77,23 @@ export function OpenInSlicer({
           href={`ppp://slice/${storyId}?t=${token}`}
           className="stamp inline-block cursor-pointer rounded-chip border-[3px] border-ink bg-cherry-dk px-[18px] py-[8px] text-[14px] font-bold text-cream hover:bg-cherry"
         >
-          Send {storyRef(storyId)} to the slicer
+          {t("send", { ref: storyRef(storyId) })}
         </a>
         <p className="m-0 mt-[8.8px] font-mono text-[11px] leading-[1.5] text-ink-2">
-          Opens PrusaSlicer on <strong>this</strong> machine. Needs the one-time
-          helper — see{" "}
-          <a
-            href="https://github.com/danileau/prettypleaseprint/blob/main/docs/prusaslicer.md"
-            target="_blank"
-            rel="noreferrer noopener"
-            className="underline underline-offset-2 hover:text-cherry-dk"
-          >
-            the setup
-          </a>
-          . Nothing happens if it is not installed — the download beside this
-          works anywhere.
+          {t.rich("help", {
+            slicer: SLICER_NAME,
+            strong: (chunks) => <strong>{chunks}</strong>,
+            setup: (chunks) => (
+              <a
+                href="https://github.com/danileau/prettypleaseprint/blob/main/docs/prusaslicer.md"
+                target="_blank"
+                rel="noreferrer noopener"
+                className="underline underline-offset-2 hover:text-cherry-dk"
+              >
+                {chunks}
+              </a>
+            ),
+          })}
         </p>
       </div>
     </details>

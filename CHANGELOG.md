@@ -20,6 +20,16 @@ Notable changes. Every entry names a released version; deployments pin
   to v0.5.0, make the other admins members again** — see
   [More than one admin](docs/deployment.md#more-than-one-admin).
 
+### Changed
+
+- **The print-request track is in the reader's language** (#103, #135). The
+  request form and *Print again*, the rail, a ticket and the pass read their
+  words from `messages/`, with French for all of them, as the sign-in page
+  and the header already do. Statuses, priorities, quantities, sizes and
+  times on those screens follow the same choice. English is unchanged. What
+  a server action says back, the API's refusals and the Activity panel stay
+  English for now.
+
 ### Fixed
 
 - **The deploy wizard could not read the release list under sudo on
