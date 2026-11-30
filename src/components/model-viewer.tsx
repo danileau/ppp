@@ -11,8 +11,8 @@ import { VIEWER_MAX_BYTES } from "@/lib/upload-limits";
  *
  * Replaces the stand-in primitive the prototype used — it could not parse a
  * mesh, so it drew a torus knot and hoped. This loads the actual uploaded
- * `.stl` or `.3mf` from `/api/models/[id]`, which is same-origin and scoped
- * by the ownership rule, so nothing here needs a CSP relaxation.
+ * `.stl`, `.3mf` or `.obj` from `/api/models/[id]`, which is same-origin and
+ * scoped by the ownership rule, so nothing here needs a CSP relaxation.
  *
  * three.js is ~600 KB, so it is imported dynamically inside the effect: it is
  * fetched when someone opens a ticket, and never on the board or the queue.
@@ -94,9 +94,13 @@ export function ModelViewer({
     (async () => {
       try {
         const THREE = await import("three");
+        // The stored name is safe to go by: the server refused any file whose
+        // name did not agree with its bytes.
         const isStl = /\.stl$/i.test(filename);
+        const isObj = /\.obj$/i.test(filename);
         const { STLLoader } = await import("three/examples/jsm/loaders/STLLoader.js");
         const { ThreeMFLoader } = await import("three/examples/jsm/loaders/3MFLoader.js");
+        const { OBJLoader } = await import("three/examples/jsm/loaders/OBJLoader.js");
 
         const response = await fetch(`/api/models/${storyId}`);
         if (!response.ok) {
@@ -105,8 +109,8 @@ export function ModelViewer({
         const buffer = await response.arrayBuffer();
         if (disposed) return;
 
-        // Both loaders parse from an ArrayBuffer, so the bytes never touch a
-        // second URL and nothing is cached where it should not be.
+        // Every loader parses from the bytes already fetched, so they never
+        // touch a second URL and nothing is cached where it should not be.
         // The cast is a typings wrinkle, not a real mismatch: STLLoader is
         // declared as returning BufferGeometry<NormalOrGLBufferAttributes>,
         // which three's own Mesh and EdgesGeometry do not accept. The runtime
@@ -115,6 +119,13 @@ export function ModelViewer({
         let group: THREE.Object3D | null = null;
         if (isStl) {
           geometry = new STLLoader().parse(buffer) as unknown as THREE.BufferGeometry;
+        } else if (isObj) {
+          // OBJLoader parses text and fetches nothing: an `mtllib` line is a
+          // name it writes down and never opens. MTLLoader, which would open
+          // it, and the textures named inside, is deliberately not used — those
+          // are paths on the uploader's machine, and the material below
+          // replaces whatever they would have said.
+          group = new OBJLoader().parse(new TextDecoder().decode(buffer));
         } else {
           group = new ThreeMFLoader().parse(buffer);
         }
@@ -177,10 +188,19 @@ export function ModelViewer({
           geometry.computeVertexNormals();
           inner.add(new THREE.Mesh(geometry, material));
         } else if (group) {
-          group.traverse((child: unknown) => {
-            const mesh = child as { isMesh?: boolean; material?: unknown };
+          // An OBJ can also hold `l` lines, loose edges that Blender writes,
+          // which the loader draws as lines in a colour of its own. A slicer
+          // prints none of them and the server measured the box from faces
+          // alone, so they are left out of the scene too, and the framing
+          // agrees with the dimensions on the page. Removed after the walk,
+          // because removing during it would skip a sibling.
+          const strays: THREE.Object3D[] = [];
+          group.traverse((child: THREE.Object3D) => {
+            const mesh = child as { isMesh?: boolean; isLine?: boolean; material?: unknown };
             if (mesh.isMesh) mesh.material = material;
+            else if (mesh.isLine) strays.push(child);
           });
+          for (const stray of strays) stray.removeFromParent();
           inner.add(group);
         }
 
@@ -197,9 +217,9 @@ export function ModelViewer({
         const centre = box.getCenter(new THREE.Vector3());
         const largest = Math.max(size.x, size.y, size.z) || 1;
 
-        // A faint edge overlay, as the handoff specifies. STL only: a 3MF
-        // arrives as a group of meshes, and deriving one edge set from it
-        // would mean walking the tree for a line that is 16% opaque anyway.
+        // A faint edge overlay, as the handoff specifies. STL only: a 3MF or
+        // an OBJ arrives as a group of meshes, and deriving one edge set from
+        // it would mean walking the tree for a line that is 16% opaque anyway.
         if (geometry) {
           inner.add(
             new THREE.LineSegments(

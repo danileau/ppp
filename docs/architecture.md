@@ -8,7 +8,10 @@ the design handoff it was built from.
 ## The viewer
 
 Story detail renders the actual uploaded geometry with three.js — `STLLoader`
-for `.stl`, `ThreeMFLoader` for `.3mf` — auto-framed, drag to rotate, with an
+for `.stl`, `ThreeMFLoader` for `.3mf`, `OBJLoader` for `.obj` (and never
+`MTLLoader`: an OBJ's material library is a path on the uploader's machine, so
+it is not followed, and the model is drawn in the ticket's filament colour like
+any other) — auto-framed, drag to rotate, with an
 idle spin that stops on first touch and never starts under
 `prefers-reduced-motion`.
 
@@ -79,18 +82,36 @@ the filename:
   sniffer reads that as the ASCII format.
 - **3MF must be a zip containing a model part**, and the archive is guarded
   against inflating to an implausible size.
+- **OBJ has no signature, so it is read all the way through**, last, after
+  everything that proves itself structurally. It must be text (a control byte
+  or a NUL is a refusal), every line must start with a keyword it names (`v`,
+  `vt`, `vn`, `f`, plus `l`, `o`, `g`, `s`, `usemtl`, `mtllib`, which are
+  ignored) and every face must have three corners or more, all naming
+  vertices, texture coordinates and normals already defined, counted from 1
+  or back from -1. Coordinates are plain decimals that fit a 32-bit float, so
+  `NaN`, `Infinity` and hex are refused. Triangles are counted as `n − 2` per
+  face against `MAX_TRIANGLES`, because one face line can be thousands of
+  them. No line may be longer than 1 MiB. `mtllib` is read past and never
+  opened. The reader scans bytes in two passes and keeps one bit per vertex
+  rather than every position, so 250 MB of `v 0 0 0` with no face costs about
+  a second and a few megabytes to refuse.
 - **Extension and content must agree.** An STL renamed `.3mf` is refused even
-  though both are printable.
+  though both are printable, and so is an OBJ renamed `.stl` or the reverse.
 - **Storage keys are generated, never derived from the filename** — that is
   how path traversal and object overwrites happen. The display name lives in
   a database column.
 
 Bounding boxes are measured from the actual mesh, honouring the 3MF `unit`
-attribute. Nothing is inferred beyond that — see the estimate decision above.
+attribute; an OBJ's from the vertices its faces use, since an exporter can
+leave stray ones behind. Like STL, OBJ has no unit, so its numbers are taken as
+millimetres, which is what slicers assume too. Nothing is inferred beyond that
+— see the estimate decision above.
 
-`npm run verify:models` covers all of this with 32 checks, including a PDF and
+`npm run verify:models` covers all of this with 85 checks, including a PDF and
 an ELF binary renamed `.stl`, an STL that lies about its triangle count, a
-traversal path inside a 3MF, and a zip bomb.
+traversal path inside a 3MF, a zip bomb, and for OBJ, text that is nearly one:
+an index out of range, a face of two corners, a NaN, a NUL byte, the spec's
+`csh` keyword, an STL renamed `.obj` and an OBJ renamed `.stl`.
 
 ### How big a model may be, and the limit that was not real
 

@@ -819,8 +819,8 @@ async function main() {
       "New order", "Pretty please print",
       // The two extensions are set in the typewriter face, so the text reads
       // with a space where each <span> closes: ".3mf ." is ".3mf." on screen.
-      `Drop an .stl or .3mf . ${printer} gets a ping, and your order goes up on the rail as a ticket you can follow.`,
-      "Drop your .stl or .3mf here", "or click to choose a file · 250.0 MB max", "What is it?",
+      `Drop an .stl , .3mf or .obj . ${printer} gets a ping, and your order goes up on the rail as a ticket you can follow.`,
+      "Drop your .stl, .3mf or .obj here", "or click to choose a file · 250.0 MB max", "What is it?",
       "Material you’d like", "How many do you need?", "or type a number", "How much does it matter?",
       "Low", "Medium", "High", `${printer} sees the urgent ones first. You can change it later.`,
       "Colour you’re hoping for", `${printer} confirms what’s actually on the spool.`,

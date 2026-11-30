@@ -5,6 +5,23 @@ Notable changes. Every entry names a released version; deployments pin
 
 ## Unreleased
 
+### Added
+
+- **OBJ files can be uploaded** (#126, #137), beside STL and 3MF, and they are held
+  to the same standard. An OBJ has no signature, so it is read all the way
+  through: text only, a closed set of keywords, at least one face, every face
+  index pointing at something already defined, coordinates that are plain
+  numbers, and at most `MAX_TRIANGLES` triangles counted the way a slicer will
+  make them. The size on the ticket is measured from the vertices the faces
+  use. The file is stored under a `.obj` key and served as `model/obj`, the
+  slicer button hands it over under its own name as for any model, and the
+  viewer previews it in the ticket's colour; a material library named inside
+  is never followed. A link import
+  still offers `.stl` and `.3mf` only, because the site has not been checked
+  for OBJ. An OBJ over the triangle count is refused with a new reason,
+  `too_complex` (*more detailed than this app takes*), rather than being told
+  it does not look like a model.
+
 ### Changed
 
 - **The print-request track is in the reader's language** (#103, #135). The
@@ -16,6 +33,14 @@ Notable changes. Every entry names a released version; deployments pin
   English for now.
 
 ### Fixed
+
+- **Every model reader refuses a model over 8,000,000 triangles** (#126, #137).
+  `MAX_TRIANGLES` said it was the limit, but only the OBJ reader compared
+  with it: a 3MF, whose parts are compressed, could inflate to more than that
+  from a few hundred kilobytes and was accepted. The 3MF, ASCII STL and binary
+  STL readers now compare their count as they count, and refuse with the same
+  `too_complex` as an OBJ. For an STL the byte cap binds first, so nothing
+  that was accepted before is refused now except such a 3MF.
 
 - **The deploy wizard could not read the release list under sudo on
   TrueNAS.** It stopped at "could not read the list" after a screenful of

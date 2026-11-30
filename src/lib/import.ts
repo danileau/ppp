@@ -10,7 +10,7 @@ import { importSources } from "@/lib/settings";
 import { extensionOf } from "@/lib/models";
 import { sourceUrl as appSourceUrl } from "@/lib/runtime";
 import { StoryProblem } from "@/lib/stories";
-import { ACCEPTED_EXTENSIONS, MAX_UPLOAD_BYTES, formatBytes } from "@/lib/upload-limits";
+import { MAX_UPLOAD_BYTES, formatBytes } from "@/lib/upload-limits";
 
 /**
  * Fetching a model from the site it is published on.
@@ -235,8 +235,17 @@ export type ImportListing = {
   otherFiles: number;
 };
 
-const isPrintable = (name: string) =>
-  (ACCEPTED_EXTENSIONS as readonly string[]).includes(extensionOf(name));
+/**
+ * What a link may bring in: `.stl` and `.3mf`, which is not every format an
+ * upload takes. The download below asks for `fileType: "stl"`, and that was
+ * checked against the site for these two only. Whether the site lists an OBJ
+ * under `stls` and hands it over the same way has not been, so an OBJ on a
+ * model page is counted with the other files instead of being offered and then
+ * failing at the last step. It can still be downloaded and uploaded.
+ */
+const IMPORTABLE_EXTENSIONS: readonly string[] = [".stl", ".3mf"];
+
+const isPrintable = (name: string) => IMPORTABLE_EXTENSIONS.includes(extensionOf(name));
 
 async function listPrintables(modelId: string): Promise<ImportListing> {
   const parsed = ListingSchema.safeParse(await graphql(LISTING_QUERY, { id: modelId }));

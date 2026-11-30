@@ -121,7 +121,9 @@ export async function openRequest(
     throw problem(502, "The file could not be stored. Try again in a moment.");
   }
 
-  const title = wish.title || filename.replace(/\.(stl|3mf)$/i, "");
+  // The name without its extension, which inspectModel has just held to one
+  // of the accepted ones, so no format can be left out of a list here.
+  const title = wish.title || filename.slice(0, filename.length - extension.length);
 
   let story;
   try {

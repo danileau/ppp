@@ -116,8 +116,9 @@ function pathFor(key: string): string {
  *
  * A binary STL states its own triangle count, and 84 + count*50 has to equal
  * the file length — the same structural check `src/lib/models.ts` makes on
- * upload. A 3MF is a zip, so it starts "PK". Cheap, and it catches a truncated
- * or zero-filled copy that a size comparison would wave through.
+ * upload. A 3MF is a zip, so it starts "PK". An OBJ is text, so its head holds
+ * no control bytes. Cheap, and it catches a truncated or zero-filled copy that
+ * a size comparison would wave through.
  */
 async function looksLikeAModel(path: string, size: number): Promise<string | null> {
   const fh = await open(path, "r");
@@ -127,6 +128,15 @@ async function looksLikeAModel(path: string, size: number): Promise<string | nul
     if (bytesRead < 5) return "file is too short to be a model";
     if (path.endsWith(".3mf")) {
       return head[0] === 0x50 && head[1] === 0x4b ? null : "not a zip archive";
+    }
+    if (path.endsWith(".obj")) {
+      // Without this an OBJ would fall through to the STL arithmetic below
+      // and be reported as corrupt. Tab, LF and CR are the control bytes text
+      // has; a zero-filled copy fails on its first byte.
+      const text = head.subarray(0, bytesRead).every(
+        (b) => (b >= 0x20 && b !== 0x7f) || b === 0x09 || b === 0x0a || b === 0x0d,
+      );
+      return text ? null : "not a text file";
     }
     // ASCII STL is legal too; only the binary form makes an arithmetic claim.
     if (head.subarray(0, 5).toString("ascii").toLowerCase() === "solid") return null;
