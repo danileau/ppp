@@ -20,13 +20,13 @@
   --color-cream-2: #f6e7ce;
   --color-cream-3: #eddaba;
   --color-porcelain: #ffffff;
-  --color-ink: #221a14;
+  --color-ink: #120d0a;
   --color-ink-2: #55483e;
-  --color-ink-3: #8a7a6c;
+  --color-ink-3: #6f6257;
 
   /* --- neon sign red. cherry for accents, cherry-dk for anything
-         carrying light text (white on plain cherry is only 4.0:1) --- */
-  --color-cherry: #e4322f;
+         carrying light text (cream on plain cherry only just makes 4.5:1) --- */
+  --color-cherry: #de201d;
   --color-cherry-dk: #b7231f;
   --color-cherry-wash: #fce0dc;
 

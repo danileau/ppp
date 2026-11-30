@@ -131,6 +131,7 @@ npm run typecheck                  # tsc --noEmit
 npm run check:secrets -- --all     # credential shapes across every tracked file
 npm run check:links                # internal markdown links and heading anchors
 npm run check:messages             # messages/en.json, client groups, any translation
+npm run check:contrast             # every text-on-fill pair against WCAG AA
 for t in scripts/tests/*.test.sh; do bash "$t"; done   # the shell scripts, sandboxed
 ```
 
@@ -159,6 +160,14 @@ placeholders that differ from English, ICU quoting, a malformed file, a file
 whose name is not a language, a client component asking for a message group its
 screen does not send.
 [Translation](i18n.md#what-checkmessages-reports) says what each finding means.
+
+`check:contrast` does it for colour. It reads the palette from
+`src/app/globals.css` and measures, against WCAG AA, every text-on-fill pair
+the source writes — on one element, or nested inside a fill in the JSX — and
+every keyline and focus ring on the grounds they sit on. Two pairs are below
+AA today, each frozen at its ratio in `DINER_BELOW_AA` with the reason no
+token can clear it. Any other pair below AA fails, and so does one of those
+two getting worse.
 
 ### The full local run
 

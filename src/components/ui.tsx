@@ -99,9 +99,9 @@ type ButtonProps = ComponentProps<"button"> & {
  * Enamel sign buttons: heavy keyline, hard offset shadow, and they sink onto
  * that shadow when pressed.
  *
- * Cherry-dark rather than plain cherry for the filled variant — white on
- * #E4322F is 4.0:1, which fails at button-label sizes. The darker fill clears
- * 6:1 and looks the same at a glance.
+ * Cherry-dark rather than plain cherry for the filled variant — cream on
+ * plain cherry only just makes 4.5:1, with nothing to spare at button-label
+ * sizes. The darker fill clears 6:1 and looks the same at a glance.
  */
 export function Button({
   variant = "primary",
