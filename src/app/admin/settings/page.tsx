@@ -8,6 +8,7 @@ import { ipSource } from "@/lib/client-ip";
 import { mailStatus } from "@/lib/email";
 import { IMPORT_SOURCES, SOURCE_LABEL } from "@/lib/import-source";
 import { sourceUrl } from "@/lib/runtime";
+import { BUILT_IN_SLICER, SLICER_CHOICES, SLICER_NAME, isSlicerProfile } from "@/lib/slicers";
 import { SETTING_KEYS, effectiveSettings, lockedFields, parseMailFrom, type SettingKey } from "@/lib/settings";
 import { AppHeader } from "@/components/app-header";
 import { Button, Input, Kicker, Label, Notice } from "@/components/ui";
@@ -39,7 +40,7 @@ export default async function SettingsPage({
 }) {
   const user = await requireAdmin();
   const { result, field } = await searchParams;
-  const t = await getTranslations("adminSettings");
+  const [t, slicerChoice] = await Promise.all([getTranslations("adminSettings"), getTranslations("slicerChoice")]);
 
   const settings = await effectiveSettings();
   const locked = lockedFields(settings);
@@ -163,6 +164,29 @@ export default async function SettingsPage({
               </select>
               <p className="m-0 mt-[6px] text-[13.5px] leading-[1.5] text-ink-2">{t("fields.defaultLocale.help")}</p>
               {origin("defaultLocale")}
+            </div>
+
+            {/* The slicer a ticket's "Open in …" control names for anybody who
+                has not chosen one on /me (#102). PrusaSlicer is the empty
+                option, the built-in default, and is not stored. */}
+            <div className="mb-[22px]" data-setting="defaultSlicer" data-locked={locked.has("defaultSlicer")}>
+              <Label htmlFor="defaultSlicer">{t("fields.defaultSlicer.label")}</Label>
+              <select
+                id="defaultSlicer"
+                name={locked.has("defaultSlicer") ? undefined : "defaultSlicer"}
+                defaultValue={settings.defaultSlicer.value ?? ""}
+                disabled={locked.has("defaultSlicer")}
+                className="w-full cursor-pointer rounded-card border-[3px] border-ink bg-cream-2 px-[12px] py-[10px] text-[15px] text-ink disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                <option value="">{t("fields.defaultSlicer.builtIn")}</option>
+                {SLICER_CHOICES.filter((c) => c !== BUILT_IN_SLICER).map((c) => (
+                  <option key={c} value={c}>
+                    {isSlicerProfile(c) ? SLICER_NAME[c] : slicerChoice(c)}
+                  </option>
+                ))}
+              </select>
+              <p className="m-0 mt-[6px] text-[13.5px] leading-[1.5] text-ink-2">{t("fields.defaultSlicer.help")}</p>
+              {origin("defaultSlicer")}
             </div>
 
             <fieldset

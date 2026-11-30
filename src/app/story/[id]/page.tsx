@@ -17,7 +17,8 @@ import { AdminActions } from "@/components/admin-actions";
 import { Conversation } from "@/components/conversation";
 import { ModelViewer } from "@/components/model-viewer";
 import { ModelTooLarge } from "@/components/model-too-large";
-import { OpenInSlicer, SLICER_NAME } from "@/components/open-in-slicer";
+import { OpenInSlicer } from "@/components/open-in-slicer";
+import { slicerOf } from "@/lib/slicer-choice";
 import { DownloadModel } from "@/components/download-model";
 import { Toast } from "@/components/toast";
 import { ColorSwatch } from "@/components/color-swatch";
@@ -55,13 +56,14 @@ export default async function StoryPage({
   // 404s rather than 403s for a client asking after someone else's story —
   // a 403 would confirm it exists.
   const story = await getStoryOr404(storyId, user);
-  const [owner, t, ticket, voice, bytes, viewerMessages] = await Promise.all([
+  const [owner, t, ticket, voice, bytes, viewerMessages, slicer] = await Promise.all([
     printerName(),
     getTranslations("story"),
     getTranslations("ticket"),
     relativeTimeVoice(),
     bytesVoice(),
     getClientMessages(CLIENT_GROUPS.story),
+    slicerOf(user.id),
   ]);
   // Only read for the owner, whose panel is the only place they are said.
   const ownerWords = user.role === "admin" ? await getTranslations("ownerControls") : null;
@@ -95,7 +97,7 @@ export default async function StoryPage({
                 so that the notice's words are only in the pages that show it
                 (./model-too-large.tsx says why). */}
             {story.fileSize > VIEWER_MAX_BYTES ? (
-              <ModelTooLarge fileSize={story.fileSize} slicerName={SLICER_NAME} />
+              <ModelTooLarge fileSize={story.fileSize} slicer={slicer} />
             ) : (
               <NextIntlClientProvider messages={viewerMessages} timeZone="UTC">
                 <ModelViewer
@@ -149,7 +151,7 @@ export default async function StoryPage({
                 one. */}
             <DownloadModel storyId={story.id} filename={story.filename} />
 
-            <OpenInSlicer storyId={story.id} userId={user.id} />
+            <OpenInSlicer storyId={story.id} userId={user.id} slicer={slicer} />
 
             <Conversation
               storyId={story.id}

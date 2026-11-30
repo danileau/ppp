@@ -75,6 +75,13 @@ model User {
   /// passes over one it no longer has (src/i18n/locales.ts).
   preferredLocale String?
 
+  /// The slicer this person's "Open in …" control names on a ticket, or
+  /// `none` to leave it off (#102): one of `SLICER_CHOICES` in
+  /// src/lib/slicers.ts. Null is "no choice" — the instance's default
+  /// applies. Plain text rather than an enum, as `preferredLocale` is, so a
+  /// value a later version adds survives a rollback as a string to pass over.
+  preferredSlicer String?
+
   sessions Session[]
   accounts Account[]
   passkeys Passkey[]
@@ -533,9 +540,11 @@ model Benefit {
 /// the rule, and is the only reader.
 ///
 /// `defaultLocale` is the instance's default language (#103): a file name
-/// from messages/, or NULL for English. `defaultTheme` and `defaultSlicer` are
-/// held for #105 and #102, so those can read an instance default without a
-/// migration of their own; nothing writes or reads them yet.
+/// from messages/, or NULL for English. `defaultSlicer` is the slicer a
+/// ticket's "Open in …" control names for anybody who has not chosen one on
+/// /me (#102): one of `SLICER_CHOICES` in src/lib/slicers.ts, or NULL for
+/// PrusaSlicer. `defaultTheme` is held for #105, so it can read an instance
+/// default without a migration of its own; nothing writes or reads it yet.
 model InstanceSettings {
   id            String   @id @default("instance")
   passkeyRpName String?

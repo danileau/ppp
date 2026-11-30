@@ -20,10 +20,10 @@ import "./_env";
  *
  * Which field is locked is the running app's environment's to say, and the
  * suite follows the page: the test stack pins PASSKEY_RP_NAME (so a locked
- * field, and a forged save of it, are covered) and leaves IMPORT_SOURCES and
- * DEFAULT_LOCALE unset and MAIL_FROM a bare address (so the owner's path is
- * covered for those). Run
- * it against other environments too when changing this.
+ * field, and a forged save of it, are covered) and leaves IMPORT_SOURCES,
+ * DEFAULT_LOCALE and DEFAULT_SLICER unset and MAIL_FROM a bare address (so
+ * the owner's path is covered for those). Run it against other environments
+ * too when changing this.
  *
  * Also renames the settings table away for a moment, to check the app keeps
  * working (on its defaults) when the migration has not run; it is renamed back
@@ -43,6 +43,7 @@ import {
 } from "../src/lib/settings";
 import { offeredLocales } from "../src/i18n/catalogue";
 import { SOURCE_LOCALE, languageName } from "../src/i18n/locales";
+import { SLICER_CHOICES, slicerFor } from "../src/lib/slicers";
 import { ensureCredentials, signInWithPassword, usernameFor } from "./_accounts";
 
 const APP = process.env.BETTER_AUTH_URL ?? "http://localhost:3000";
@@ -201,6 +202,135 @@ async function testMailFrom(owner: Browser, to: string): Promise<{ Name: string;
     await new Promise((r) => setTimeout(r, 200));
   }
   return lastFrom(to);
+}
+
+/** Replay one /me form — its hidden inputs (the action id) — with `values` over them. */
+async function submitMe(b: Browser, marker: string, values: Record<string, string>): Promise<Response> {
+  const html = await (await b.go(`${APP}/me`, { headers: { "accept-language": "en" } })).text();
+  const form = (html.match(/<form\b[\s\S]*?<\/form>/g) ?? []).find((f) => f.includes(marker));
+  if (!form) throw new Error(`no form with ${marker} on /me`);
+  const body = new FormData();
+  for (const tag of form.match(/<input\b[^>]*>/g) ?? []) {
+    if (!tag.includes('type="hidden"')) continue;
+    const n = /name="([^"]*)"/.exec(tag)?.[1];
+    if (n) body.append(unescapeHtml(n), unescapeHtml(/value="([^"]*)"/.exec(tag)?.[1] ?? ""));
+  }
+  for (const [k, v] of Object.entries(values)) body.set(k, v);
+  return b.raw(`${APP}/me`, { method: "POST", body });
+}
+
+/**
+ * #102, end to end: the owner's default on this page, a member's own choice
+ * on /me, and what each makes a ticket say — in English, which the page asks
+ * for, since the words are pinned here.
+ */
+async function slicerSection(owner: Browser, client: Browser, memberId: string) {
+  const en = { headers: { "accept-language": "en" } };
+  let page = await settingsPage(owner);
+  const select = /<select\b[^>]*id="defaultSlicer"[\s\S]*?<\/select>/.exec(page)?.[0] ?? "";
+  const choices = [...select.matchAll(/<option\b[^>]*value="([^"]*)"[^>]*>([^<]*)</g)].map((m) => [m[1]!, unescapeHtml(m[2]!)]);
+  check("its choices are PrusaSlicer, the built-in default, then the other four, another slicer and no button",
+        JSON.stringify(choices) === JSON.stringify([
+          ["", "PrusaSlicer, the built-in default"], ["orca", "OrcaSlicer"], ["elegoo", "ElegooSlicer"],
+          ["bambu", "Bambu Studio"], ["cura", "UltiMaker Cura"], ["other", "Another slicer"], ["none", "No slicer button"],
+        ]),
+        JSON.stringify(choices));
+  if (isLocked(page, "defaultSlicer")) {
+    console.info("  skip  DEFAULT_SLICER is set for this app — the owner's path is not reachable");
+    return;
+  }
+
+  const make = (title: string, fileSize: number) =>
+    db.story.create({
+      data: {
+        title, uploaderId: memberId, material: "PETG", colorName: "Slate", colorHex: "#4a5d78", tip: "A beer",
+        quantity: 1, filename: "part.stl", fileSize, mimeType: "model/stl", storageKey: `slicer-suite-${fileSize}`,
+        dims: "10 × 10 × 10 mm",
+      },
+    });
+  const small = await make("Slicer suite: a clip", 1234);
+  const big = await make("Slicer suite: a bust", 180 * 1024 * 1024);
+  const ticket = async (id: number) => unescapeHtml(await (await client.go(`${APP}/story/${id}`, en)).text());
+  const summary = (html: string) => /<summary\b[\s\S]*?<\/summary>/.exec(html)?.[0]?.replace(/<[^>]*>/g, "").replace("▸", "").trim();
+
+  let html = await ticket(small.id);
+  check("with nothing chosen anywhere, a ticket says \"Open in PrusaSlicer\", as it always did",
+        summary(html) === "Open in PrusaSlicer" && html.includes("ppp://slice/"), summary(html));
+
+  const audited = (await changedRows()).length;
+  const saved = await owner.save(page, { defaultSlicer: "orca" });
+  check("the owner saves OrcaSlicer as the default", landed(saved).includes("result=saved") && (await row())?.defaultSlicer === "orca",
+        landed(saved));
+  check("on the trail, before and after",
+        (await changedRows()).length === audited + 1 &&
+          same(changesOf((await changedRows()).at(-1)), { defaultSlicer: { from: null, to: "orca" } }),
+        JSON.stringify((await changedRows()).at(-1)?.detail));
+  const audit = unescapeHtml(await (await owner.go(`${APP}/admin/audit?lens=settings`, en)).text());
+  check("and the audit page names the slicers",
+        audit.includes("default slicer: PrusaSlicer, the built-in default → “OrcaSlicer”"),
+        (audit.match(/default slicer:[^<]*/) ?? ["nothing"])[0]);
+  html = await ticket(small.id);
+  check("a member who has not chosen gets it on the next request", summary(html) === "Open in OrcaSlicer", summary(html));
+  html = await ticket(big.id);
+  check("and the too-large notice names the same control",
+        html.includes("Open in OrcaSlicer</strong> both work on it"));
+  const me = unescapeHtml(await (await client.go(`${APP}/me`, en)).text());
+  check("/me offers the instance's default first, by name, and says how to set the helper",
+        me.includes("This instance’s default (OrcaSlicer)") && me.includes("PPP_SLICER_PROFILE=orca"));
+
+  const choose = (slicer: string) => submitMe(client, 'name="slicer"', { slicer });
+  const stored = async () => (await db.user.findUniqueOrThrow({ where: { id: memberId } })).preferredSlicer;
+
+  let r = await choose("cura");
+  check("a member chooses UltiMaker Cura on /me", r.status >= 300 && r.status < 400 && (await stored()) === "cura",
+        `status ${r.status}, stored ${await stored()}`);
+  html = await ticket(small.id);
+  check("their tickets say so, over the instance's default", summary(html) === "Open in UltiMaker Cura", summary(html));
+  const ownerView = unescapeHtml(await (await owner.go(`${APP}/story/${small.id}`, en)).text());
+  check("the owner's copy of the same ticket still follows the owner's", summary(ownerView) === "Open in OrcaSlicer",
+        summary(ownerView));
+
+  r = await choose("other");
+  html = await ticket(small.id);
+  check("\"Another slicer\" says \"Open in your slicer\"",
+        summary(html) === "Open in your slicer" && html.includes("Opens your slicer on") && html.includes("ppp://slice/"),
+        summary(html));
+  check("and /me says to point the helper at it", unescapeHtml(await (await client.go(`${APP}/me`, en)).text()).includes("PPP_SLICER_PATH"));
+
+  r = await choose("none");
+  html = await ticket(small.id);
+  check("\"No slicer button\" leaves no control and no link, only Download",
+        (await stored()) === "none" && !html.includes("ppp://") && !/Open in [^<]*<\/summary>/.test(html) && html.includes("Download"));
+  html = await ticket(big.id);
+  check("and the too-large notice names only the download",
+        html.includes("works on it, and so does any slicer") && !html.includes("Open in"));
+
+  for (const forged of ["flashprint", "PRUSA", "__proto__"]) {
+    r = await choose(forged);
+    check(`a posted "${forged}", which /me never offered, is refused and nothing is saved`,
+          (r.headers.get("location") ?? "").includes("slicer=refused") && (await stored()) === "none");
+  }
+
+  r = await choose("");
+  check("the instance's default again stores no choice", (await stored()) === null);
+  check("and the ticket follows the owner's default", summary(await ticket(small.id)) === "Open in OrcaSlicer");
+
+  // A slicer a later version offered, after a rollback: passed over, and
+  // cleared on the trail.
+  await db.user.update({ where: { id: memberId }, data: { preferredSlicer: "flashprint" } });
+  await db.instanceSettings.update({ where: { id: "instance" }, data: { defaultSlicer: "flashprint" } });
+  html = await ticket(small.id);
+  check("stored slicers this version does not know are passed over: PrusaSlicer", summary(html) === "Open in PrusaSlicer",
+        summary(html));
+  page = await settingsPage(owner);
+  const cleared = await owner.save(page, { defaultSlicer: "" });
+  const last = (await changedRows()).at(-1);
+  check("clearing a saved slicer this version does not know clears it, and says what was cleared",
+        (await row())?.defaultSlicer === null && changesOf(last)?.defaultSlicer?.cleared === "flashprint",
+        `${landed(cleared)} ${JSON.stringify(last?.detail)}`);
+
+  await db.user.update({ where: { id: memberId }, data: { preferredSlicer: null } });
+  await db.story.deleteMany({ where: { id: { in: [small.id, big.id] } } });
 }
 
 function theRule() {
@@ -366,6 +496,57 @@ function theRule() {
   for (const forged of ["qaa", "../en", "EN", SOURCE_LOCALE, ""]) {
     check(`the form refuses ${JSON.stringify(forged)} as a language to store`, !SettingsInput.safeParse({ defaultLocale: forged }).success);
   }
+
+  // The slicer a ticket's "Open in …" control names (#102).
+  const noSlicer = resolveSettings(null, {});
+  check("with nothing set, the default slicer is none: PrusaSlicer",
+        noSlicer.defaultSlicer.value === null && noSlicer.defaultSlicer.source === "default");
+  const savedSlicer = resolveSettings({ ...stored, defaultSlicer: "orca" }, {});
+  check("a saved slicer applies where the environment is silent",
+        savedSlicer.defaultSlicer.value === "orca" && savedSlicer.defaultSlicer.source === "db" &&
+          !lockedFields(savedSlicer).has("defaultSlicer"));
+  const pinnedSlicer = resolveSettings({ ...stored, defaultSlicer: "orca" }, { DEFAULT_SLICER: "Bambu" });
+  check("DEFAULT_SLICER beats the saved one, in any case, and locks the field",
+        pinnedSlicer.defaultSlicer.value === "bambu" && pinnedSlicer.defaultSlicer.source === "env" &&
+          lockedFields(pinnedSlicer).has("defaultSlicer"));
+  const pinnedPrusa = resolveSettings({ ...stored, defaultSlicer: "orca" }, { DEFAULT_SLICER: "prusa" });
+  check("DEFAULT_SLICER=prusa pins the built-in default: nothing stored applies",
+        pinnedPrusa.defaultSlicer.value === null && lockedFields(pinnedPrusa).has("defaultSlicer"));
+  check("an empty DEFAULT_SLICER is not set",
+        resolveSettings({ ...stored, defaultSlicer: "orca" }, { DEFAULT_SLICER: " " }).defaultSlicer.source === "db");
+  const slicerWarnings: string[] = [];
+  const realSlicerWarn = console.warn;
+  console.warn = (...args: unknown[]) => void slicerWarnings.push(args.join(" "));
+  try {
+    const odd = () => resolveSettings({ ...stored, defaultSlicer: "orca" }, { DEFAULT_SLICER: "flashprint" });
+    check("DEFAULT_SLICER naming no slicer is ignored and still locks the field — PrusaSlicer, not the saved one",
+          odd().defaultSlicer.value === null && lockedFields(odd()).has("defaultSlicer"));
+    check("…with one warning in the log, not one per request",
+          slicerWarnings.filter((w) => w.includes('DEFAULT_SLICER="flashprint" is ignored')).length === 1, slicerWarnings.join(" | "));
+  } finally {
+    console.warn = realSlicerWarn;
+  }
+  const realSlicerError = console.error;
+  console.error = () => {};
+  try {
+    for (const odd of ["flashprint", "prusa", "ORCA"]) {
+      const r = resolveSettings({ ...stored, defaultSlicer: odd }, {});
+      check(`a stored ${JSON.stringify(odd)} is passed over: PrusaSlicer, not fatal`,
+            r.defaultSlicer.value === null && r.defaultSlicer.source === "default");
+    }
+  } finally {
+    console.error = realSlicerError;
+  }
+  for (const ok of SLICER_CHOICES.filter((c) => c !== "prusa")) {
+    check(`the form takes "${ok}"`, SettingsInput.safeParse({ defaultSlicer: ok }).success);
+  }
+  for (const forged of ["prusa", "flashprint", "ORCA", "", "__proto__"]) {
+    check(`the form refuses ${JSON.stringify(forged)} as a slicer to store`, !SettingsInput.safeParse({ defaultSlicer: forged }).success);
+  }
+  check("a person's own slicer beats the instance's", slicerFor("cura", "orca") === "cura");
+  check("no choice of their own: the instance's", slicerFor(null, "none") === "none");
+  check("neither: PrusaSlicer, as before there was a choice", slicerFor(null, null) === "prusa");
+  check("a choice of theirs this version does not know is passed over", slicerFor("flashprint", "orca") === "orca");
 }
 
 async function main() {
@@ -645,6 +826,10 @@ async function main() {
     await owner.save(await settingsPage(owner), { defaultLocale: SOURCE_LOCALE });
     check("choosing English stores nothing: it is the built-in default", (await row())?.defaultLocale === null);
   }
+
+  // ------------------------------------------------------------------
+  section("the slicer a ticket names");
+  await slicerSection(owner, client, ayla.id);
 
   // ------------------------------------------------------------------
   section("two saves at once");

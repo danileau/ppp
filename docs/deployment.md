@@ -893,7 +893,11 @@ owner changes them in the app, under **Settings** (`/admin/settings`):
   (`PASSKEY_RP_NAME`),
 - the name mail is sent under — the address stays in `MAIL_FROM`,
 - the language for anybody who has not chosen one ([`DEFAULT_LOCALE`](#language)),
-- whether people can import from a link (`IMPORT_SOURCES`).
+- whether people can import from a link (`IMPORT_SOURCES`),
+- the slicer a ticket's *Open in …* button names for anybody who has not
+  chosen one on their profile, or no button (`DEFAULT_SLICER`: `prusa`, `orca`,
+  `elegoo`, `bambu`, `cura`, `other` or `none`). It is the label only — see
+  [the slicer helper](prusaslicer.md#the-buttons-label).
 
 A change applies to the next request. Saving asks the owner to confirm who
 they are if their sign-in is more than five minutes old, and writes a
@@ -905,8 +909,10 @@ exactly what it meant before, and you can still pin a value from outside.
 `IMPORT_SOURCES=""` counts as set: it always meant "off", and it still pins
 importing off. `MAIL_FROM` locks the name when it gives one
 (`Name <address>`); a bare address leaves the name to the owner.
-`PASSKEY_RP_NAME=""` does not count, because it always meant the default
-name. The same page shows, read-only, what stays in
+`PASSKEY_RP_NAME=""` and an empty `DEFAULT_SLICER` do not count, because
+they always meant the default. A `DEFAULT_SLICER` naming none of its choices
+is ignored, with one line in the log, and the field stays locked on
+PrusaSlicer. The same page shows, read-only, what stays in
 the environment: how people sign in, whether mail is set up (never with what),
 whether proxy headers are trusted, the source URL and the image tag. Secrets,
 the address, the passkey domain and the infrastructure stay here, in
@@ -918,7 +924,9 @@ The values live in the database, so they come back with it from a backup.
 v0.4.0 does not know the table: importing goes off unless `IMPORT_SOURCES`
 turns it on, and the passkey and mail names go back to what `.env.docker`
 says, or the defaults. The row stays in the database, and the choices come
-back with the upgrade.
+back with the upgrade. Rolling back to v0.5.0 the same way puts every ticket's
+button back to *Open in PrusaSlicer*; the slicers chosen on the page and on
+profiles stay stored, and come back with the upgrade.
 
 ### Language
 

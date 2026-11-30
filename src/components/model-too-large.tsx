@@ -1,6 +1,7 @@
 import { getTranslations } from "next-intl/server";
 
 import { bytesVoice } from "@/i18n/server";
+import { SLICER_NAME, isSlicerProfile, type SlicerChoice } from "@/lib/slicers";
 import { VIEWER_MAX_BYTES, formatBytes, oneDecimal } from "@/lib/upload-limits";
 
 /**
@@ -27,11 +28,14 @@ import { VIEWER_MAX_BYTES, formatBytes, oneDecimal } from "@/lib/upload-limits";
  */
 export async function ModelTooLarge({
   fileSize,
-  slicerName,
+  slicer,
 }: {
   fileSize: number;
-  /** The slicer the ticket offers to open, named as its control is. */
-  slicerName: string;
+  /**
+   * The reader's slicer (`slicerFor`), so this names the control the ticket
+   * shows them — and, where they chose none, only the download.
+   */
+  slicer: SlicerChoice;
 }) {
   const [t, bytes] = await Promise.all([getTranslations("modelTooLarge"), bytesVoice()]);
   // The larger bar is the full width; the limit is drawn to scale against it.
@@ -82,8 +86,8 @@ export async function ModelTooLarge({
       </div>
 
       <p className="m-0 mt-[17.6px] border-t-2 border-dashed border-ink-3 pt-[11px] text-[13.5px] leading-[1.5] text-ink-2">
-        {t.rich("nothingWrong", {
-          slicer: slicerName,
+        {t.rich(isSlicerProfile(slicer) ? "nothingWrong" : slicer === "none" ? "nothingWrongDownload" : "nothingWrongAny", {
+          slicer: isSlicerProfile(slicer) ? SLICER_NAME[slicer] : "",
           strong: (chunks) => <strong>{chunks}</strong>,
         })}
       </p>

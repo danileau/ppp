@@ -4,6 +4,7 @@ import { offeredLocales, warnOnce } from "@/i18n/catalogue";
 import { SOURCE_LOCALE, type Locale } from "@/i18n/locales";
 import { db } from "@/lib/db";
 import { IMPORT_SOURCES, enabledSources, type ImportSource } from "@/lib/import-source";
+import { BUILT_IN_SLICER, SLICER_CHOICES, isSlicerChoice, type SlicerChoice } from "@/lib/slicers";
 
 /**
  * The instance's settings: what the owner can change on /admin/settings, and
@@ -38,6 +39,10 @@ import { IMPORT_SOURCES, enabledSources, type ImportSource } from "@/lib/import-
  *                    in the log, and the field stays locked — English applies,
  *                    as it did, rather than a row the page could not show as
  *                    in force.
+ *   DEFAULT_SLICER   set if present and not blank, the same way. A name that
+ *                    is not one of src/lib/slicers.ts's choices is ignored,
+ *                    with one line in the log, and the field stays locked —
+ *                    PrusaSlicer applies, as it always did.
  *
  * Read per call, from the database, with no cache in between: a save applies
  * on the very next request without a restart, and there is no second copy to
@@ -106,6 +111,14 @@ const OfferedLocale = z
   .string()
   .refine((code) => code !== SOURCE_LOCALE && offeredLocales().includes(code), { message: "not a language this build offers" });
 
+/**
+ * A slicer for the "Open in …" control (#102). PrusaSlicer is not stored: it
+ * is what an unset field means already, as English is for the language.
+ */
+const DefaultSlicer = z
+  .enum(SLICER_CHOICES)
+  .refine((choice) => choice !== BUILT_IN_SLICER, { message: "the built-in default is not stored" });
+
 /** What the owner may save. A field left out is left as it is. */
 export const SettingsInput = z
   .object({
@@ -113,13 +126,20 @@ export const SettingsInput = z
     importSources: ImportSources,
     mailFromName: DisplayName.nullable(),
     defaultLocale: OfferedLocale.nullable(),
+    defaultSlicer: DefaultSlicer.nullable(),
   })
   .partial()
   .strict();
 export type SettingsInput = z.infer<typeof SettingsInput>;
 
 export type SettingKey = keyof z.infer<typeof SettingsInput>;
-export const SETTING_KEYS: readonly SettingKey[] = ["passkeyRpName", "importSources", "mailFromName", "defaultLocale"];
+export const SETTING_KEYS: readonly SettingKey[] = [
+  "passkeyRpName",
+  "importSources",
+  "mailFromName",
+  "defaultLocale",
+  "defaultSlicer",
+];
 
 export type Source = "env" | "db" | "default";
 export type Effective<T> = { value: T; source: Source; envVar: string };
@@ -137,6 +157,11 @@ export type EffectiveSettings = {
    * `null`: English, the built-in default.
    */
   defaultLocale: Effective<Locale | null>;
+  /**
+   * The slicer a ticket's "Open in …" control names for whoever has not chosen
+   * one on /me (src/lib/slicers.ts). `null`: PrusaSlicer, the built-in default.
+   */
+  defaultSlicer: Effective<SlicerChoice | null>;
 };
 
 export type MailSender =
@@ -152,9 +177,14 @@ export type SettingsRow = {
   mailFromName: string | null;
   /** Optional so a row from before the field was read (or a test's) still types. */
   defaultLocale?: string | null;
+  /** Optional for the same reason. */
+  defaultSlicer?: string | null;
 } | null;
 
 type Env = Record<string, string | undefined>;
+
+/** DEFAULT_SLICER values already warned about: once per process, not per request. */
+const warnedSlicer = new Set<string>();
 
 /** The stored value if it passes the schema, otherwise nothing (and a log line). */
 function stored<T>(schema: z.ZodType<T>, value: unknown, field: string): T | undefined {
@@ -294,7 +324,35 @@ export function resolveSettings(
         : { value: null, source: "default", envVar: "DEFAULT_LOCALE" };
   }
 
-  return { passkeyRpName, importSources, mailFromName, mailFrom, defaultLocale };
+  // --- the slicer a ticket's control names (#102). Set, the variable wins
+  // and locks the field even when it names nothing this version knows — then
+  // it is ignored, said once, and PrusaSlicer applies, as it did. A saved
+  // value this version does not know (a later one's, after a rollback) is
+  // passed over the same way.
+  const slicerEnv = env.DEFAULT_SLICER?.trim();
+  let defaultSlicer: Effective<SlicerChoice | null>;
+  if (slicerEnv) {
+    const choice = slicerEnv.toLowerCase();
+    if (!isSlicerChoice(choice)) {
+      if (!warnedSlicer.has(slicerEnv)) {
+        warnedSlicer.add(slicerEnv);
+        console.warn(`[settings] DEFAULT_SLICER="${slicerEnv}" is ignored: it is not one of ${SLICER_CHOICES.join(", ")}.`);
+      }
+    }
+    defaultSlicer = {
+      value: isSlicerChoice(choice) && choice !== BUILT_IN_SLICER ? choice : null,
+      source: "env",
+      envVar: "DEFAULT_SLICER",
+    };
+  } else {
+    const saved = stored(DefaultSlicer, row?.defaultSlicer, "defaultSlicer");
+    defaultSlicer =
+      saved !== undefined
+        ? { value: saved, source: "db", envVar: "DEFAULT_SLICER" }
+        : { value: null, source: "default", envVar: "DEFAULT_SLICER" };
+  }
+
+  return { passkeyRpName, importSources, mailFromName, mailFrom, defaultLocale, defaultSlicer };
 }
 
 /** Prisma's "the table does not exist" and "the column does not exist". */
@@ -316,7 +374,7 @@ export async function effectiveSettings(): Promise<EffectiveSettings> {
   try {
     row = await db.instanceSettings.findUnique({
       where: { id: SETTINGS_ID },
-      select: { passkeyRpName: true, importSources: true, mailFromName: true, defaultLocale: true },
+      select: { passkeyRpName: true, importSources: true, mailFromName: true, defaultLocale: true, defaultSlicer: true },
     });
   } catch (error) {
     const code = (error as { code?: unknown } | null)?.code;
@@ -340,6 +398,15 @@ export async function effectiveSettings(): Promise<EffectiveSettings> {
  */
 export async function instanceLocale(): Promise<Locale | null> {
   return (await effectiveSettings()).defaultLocale.value;
+}
+
+/**
+ * The slicer for anybody who has not chosen one, from wherever it is set —
+ * DEFAULT_SLICER, then this page, then nothing (PrusaSlicer). `slicerFor` in
+ * src/lib/slicers.ts puts a person's own choice before it.
+ */
+export async function instanceSlicer(): Promise<SlicerChoice | null> {
+  return (await effectiveSettings()).defaultSlicer.value;
 }
 
 /** The import sources switched on, from wherever they are set. */

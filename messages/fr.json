@@ -147,6 +147,16 @@
       "followBrowser": "Suivre mon navigateur",
       "save": "Enregistrer",
       "refused": "Cette langue n’est pas proposée ici : rien n’a été changé."
+    },
+    "slicer": {
+      "heading": "Trancheur",
+      "lead": "Le trancheur que nomme le bouton « Ouvrir dans … » d’un ticket. Le trancheur tourne sur votre propre machine, par l’assistant installé une fois : ce choix change le bouton, pas ce qu’il ouvre, car l’assistant ouvre ce que dit son slicer.conf. « Pas de bouton trancheur » ne laisse que Télécharger.",
+      "instanceDefault": "Le choix par défaut de cette instance ({slicer})",
+      "save": "Enregistrer",
+      "refused": "Ce trancheur n’est pas proposé ici : rien n’a été changé.",
+      "profileHint": "Pour que l’assistant ouvre le même, son slicer.conf indique <mono>PPP_SLICER_PROFILE={profile}</mono>.",
+      "otherHint": "Indiquez-le à l’assistant avec <mono>PPP_SLICER_PATH</mono> dans son slicer.conf, et <mono>PPP_SLICER_PROFILE=orca</mono> s’il prend le fichier seul, comme la plupart des trancheurs.",
+      "noneHint": "Les tickets n’affichent que Télécharger."
     }
   },
   "adminSso": {
@@ -269,7 +279,13 @@
       "passkeyRpName": "nom des clés d’accès",
       "mailFromName": "nom de l’expéditeur",
       "defaultLocale": "langue par défaut",
-      "importSources": "importer depuis"
+      "importSources": "importer depuis",
+      "defaultSlicer": "trancheur par défaut"
+    },
+    "builtInSlicer": "PrusaSlicer, le choix de base",
+    "slicerChoice": {
+      "other": "un autre trancheur",
+      "none": "pas de bouton trancheur"
     }
   },
   "adminSettings": {
@@ -300,6 +316,11 @@
         "label": "Importer depuis un lien",
         "option": "Permettre de coller un lien {source} au lieu d’envoyer un fichier",
         "help": "Le serveur va alors chercher le modèle lui-même sur ce site, sur la foi de qui a collé le lien. Il lui faut un accès HTTPS sortant vers ce site. L’activer ou le désactiver est inscrit au journal."
+      },
+      "defaultSlicer": {
+        "label": "Trancheur pour qui n’en a pas choisi",
+        "help": "Le trancheur que nomme le bouton « Ouvrir dans … » d’un ticket, ou pas de bouton du tout. Le trancheur de chacun tourne sur sa propre machine, par l’assistant : ce choix change le bouton, pas ce qui s’ouvre. Chacun peut toujours choisir le sien sur sa page.",
+        "builtIn": "PrusaSlicer, le choix de base"
       }
     },
     "save": "Enregistrer",
@@ -463,7 +484,9 @@
   "slicer": {
     "openIn": "Ouvrir dans {slicer}",
     "send": "Envoyer {ref} au trancheur",
-    "help": "Ouvre {slicer} sur <strong>cette</strong> machine. Il faut l’assistant, à installer une fois — voyez <setup>la mise en place</setup>. Sans lui, rien ne se passe : le téléchargement juste à côté marche partout."
+    "help": "Ouvre {slicer} sur <strong>cette</strong> machine. Il faut l’assistant, à installer une fois — voyez <setup>la mise en place</setup>. Sans lui, rien ne se passe : le téléchargement juste à côté marche partout.",
+    "openInAny": "Ouvrir dans votre trancheur",
+    "helpAny": "Ouvre votre trancheur sur <strong>cette</strong> machine. Il faut l’assistant, à installer une fois — voyez <setup>la mise en place</setup>. Sans lui, rien ne se passe : le téléchargement juste à côté marche partout."
   },
   "viewer": {
     "aria": "Vue 3D de {filename}. Faites glisser pour la tourner.",
@@ -484,7 +507,9 @@
     "body": "L’aperçu télécharge le modèle entier et en reconstruit chaque triangle sur cette machine. À {size}, c’est un long téléchargement et un onglet qui ne répond plus : il n’est donc pas lancé.",
     "browserHandles": "Un navigateur tient",
     "thisModel": "Ce modèle",
-    "nothingWrong": "Le fichier n’a aucun problème. Il est stocké en entier et s’imprimera exactement comme prévu. <strong>Télécharger</strong> et <strong>Ouvrir dans {slicer}</strong> marchent tous les deux — un trancheur est fait pour des maillages de cette taille, pas un navigateur."
+    "nothingWrong": "Le fichier n’a aucun problème. Il est stocké en entier et s’imprimera exactement comme prévu. <strong>Télécharger</strong> et <strong>Ouvrir dans {slicer}</strong> marchent tous les deux — un trancheur est fait pour des maillages de cette taille, pas un navigateur.",
+    "nothingWrongAny": "Le fichier n’a aucun problème. Il est stocké en entier et s’imprimera exactement comme prévu. <strong>Télécharger</strong> et <strong>Ouvrir dans votre trancheur</strong> marchent tous les deux — un trancheur est fait pour des maillages de cette taille, pas un navigateur.",
+    "nothingWrongDownload": "Le fichier n’a aucun problème. Il est stocké en entier et s’imprimera exactement comme prévu. <strong>Télécharger</strong> marche, et n’importe quel trancheur aussi — un trancheur est fait pour des maillages de cette taille, pas un navigateur."
   },
   "queue": {
     "kicker": "Côté imprimante · la machine près de la fenêtre",
@@ -563,5 +588,9 @@
       "cancel": "Annuler",
       "pickFile": "Choisissez un fichier pour continuer."
     }
+  },
+  "slicerChoice": {
+    "other": "Un autre trancheur",
+    "none": "Pas de bouton trancheur"
   }
 }

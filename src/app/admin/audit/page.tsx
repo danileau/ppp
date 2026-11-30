@@ -4,6 +4,7 @@ import type { Prisma } from "@prisma/client";
 
 import { db } from "@/lib/db";
 import { requireAdmin } from "@/lib/authz";
+import { SLICER_NAME, isSlicerChoice, isSlicerProfile } from "@/lib/slicers";
 import { languageName } from "@/i18n/locales";
 import { relativeTime } from "@/lib/catalog";
 import { AppHeader } from "@/components/app-header";
@@ -242,15 +243,27 @@ function SettingsChanges({ changes, t }: { changes: Record<string, unknown>; t: 
           ? value.map(String).join(", ")
           : t("none")
         : `“${String(value)}”`;
+  // A slicer by its own name; nothing stored is PrusaSlicer, the built-in
+  // default (#102).
+  const slicer = (value: unknown): string =>
+    value === null || value === undefined
+      ? t("builtInSlicer")
+      : isSlicerChoice(value)
+        ? `“${isSlicerProfile(value) ? SLICER_NAME[value] : t(`slicerChoice.${value as "other" | "none"}`)}”`
+        : `“${String(value)}”`;
   const label = (field: string): string =>
-    field === "passkeyRpName" || field === "mailFromName" || field === "importSources" || field === "defaultLocale"
+    field === "passkeyRpName" ||
+    field === "mailFromName" ||
+    field === "importSources" ||
+    field === "defaultLocale" ||
+    field === "defaultSlicer"
       ? t(`fields.${field}`)
       : field;
   return (
     <span className="block" data-audit-changes>
       {Object.entries(changes).map(([field, raw]) => {
         const change = (raw ?? {}) as { from?: unknown; to?: unknown; cleared?: unknown };
-        const value = field === "defaultLocale" ? language : show;
+        const value = field === "defaultLocale" ? language : field === "defaultSlicer" ? slicer : show;
         return (
           <span key={field} className="block">
             {t("change", { field: label(field), from: value(change.from), to: value(change.to) })}
