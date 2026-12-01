@@ -24,6 +24,16 @@
  * file is gitignored, removed if a killed run left it, and removed again on
  * the way out.
  *
+ * The email and the Activity panel are said from the same stored key and
+ * values, so for each recipient the probe also reports the sentence the
+ * stored row says — read back from the database, through the panel's reader
+ * (`notificationSaid`), while the catalogue exists — for the parent to hold
+ * to their email. In the language mail resolves for them (`voiceFor`: their
+ * choice, else the instance default), not through the header's
+ * `requestTranslator`, which needs a request; the two agree for somebody who
+ * has chosen, whose choice comes first on a page too. The header itself is
+ * verify:auth's, from the built app.
+ *
  * Waits for each message to reach Mailpit before going on, because `notify`
  * sends without awaiting — the point of it — and exiting first would cut the
  * send off. Prints one `PROBE {…}` line for the parent.
@@ -64,6 +74,10 @@ async function main() {
       ((await (await fetch(`${mailpit}/api/v1/messages?limit=200`)).json()) as { messages: { Subject: string }[] })
         .messages.filter((m) => m.Subject.includes("Probe bracket")).length;
 
+    const { db } = await import("../src/lib/db");
+    const { notificationSaid } = await import("../src/lib/notification-message");
+    const panel: Record<string, string> = {};
+
     // One at a time: each send is waited for in Mailpit before the next event,
     // so two connections are never opened to it from the host at once.
     for (const recipientId of (process.env.PROBE_RECIPIENTS ?? "").split(",").filter(Boolean)) {
@@ -77,8 +91,16 @@ async function main() {
       for (const end = Date.now() + 10_000; Date.now() < end && (await caught()) === before; ) {
         await new Promise((r) => setTimeout(r, 200));
       }
+      // And the row that event left in their Activity panel, said from its
+      // key and values by the panel's reader, in the language their mail is
+      // written in (see above) — while the catalogue is still here.
+      const [row, them] = await Promise.all([
+        db.notification.findFirstOrThrow({ where: { recipientId, storyId }, orderBy: { createdAt: "desc" } }),
+        db.user.findUniqueOrThrow({ where: { id: recipientId }, select: { preferredLocale: true } }),
+      ]);
+      panel[recipientId] = notificationSaid((await voiceFor(them.preferredLocale)).t, row);
     }
-    console.info(`PROBE ${JSON.stringify({ absent, present })}`);
+    console.info(`PROBE ${JSON.stringify({ absent, present, panel })}`);
   } finally {
     rmSync(FIXTURE, { force: true });
   }

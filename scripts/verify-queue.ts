@@ -18,6 +18,7 @@ import { clientIpFrom, ipSource } from "../src/lib/client-ip";
 import { BOARD, nextStatus, storyRef as storyRefOf } from "../src/lib/scope";
 import { CONTRIBUTORS } from "../src/lib/contributors";
 import { ensureCredentials, signInWithPassword, usernameFor } from "./_accounts";
+import { storedSentences } from "./_notifications";
 
 const APP = process.env.BETTER_AUTH_URL ?? "http://localhost:3000";
 
@@ -992,7 +993,9 @@ async function main() {
   } finally {
     await db.user.update({ where: { id: ayla.id }, data: { preferredLocale: null } });
   }
-  const probed = JSON.parse(/^PROBE (.*)$/m.exec(probeOut)?.[1] ?? "{}") as { absent?: string; present?: string };
+  const probed = JSON.parse(/^PROBE (.*)$/m.exec(probeOut)?.[1] ?? "{}") as {
+    absent?: string; present?: string; panel?: Record<string, string>;
+  };
   check("a language with no file in messages/ is written in English", probed.absent === "en", JSON.stringify(probed));
   check("and the same code is a language once its file is there, with nothing else changed",
         probed.present === "vo", JSON.stringify(probed));
@@ -1009,15 +1012,30 @@ async function main() {
   check("while somebody who chose nothing gets English, from the same event",
         ownerCopy?.Subject === `PPP-${100 + mailed.id}: Ruben moved “Probe bracket” to Printing.`,
         ownerCopy?.Subject ?? `nothing arrived; inbox: ${JSON.stringify((await inbox(admin.email)).map((m) => m.Subject))}`);
-  check("the Activity panel keeps the English sentence for both",
-        (await db.notification.count({ where: { text: "Ruben moved “Probe bracket” to Printing." } })) === 2);
+  const probeRows = await db.notification.findMany({ where: { text: "Ruben moved “Probe bracket” to Printing." } });
+  // jsonb keeps an object's keys in an order of its own, so compared sorted.
+  const sorted = (v: unknown) => JSON.stringify(Object.entries((v ?? {}) as object).sort());
+  check("the Activity panel stores the English sentence for both, and the key and values beside it",
+        probeRows.length === 2 && probeRows.every((n) => n.messageKey === "storyMoved" &&
+          sorted(n.messageValues) === sorted({ actor: "Ruben", title: "Probe bracket", status: "Printing" })),
+        JSON.stringify(probeRows.map((n) => [n.messageKey, n.messageValues])));
+  // The sentence each stored row says, read back by the probe through the
+  // panel's reader in the language their mail is written in: the status went
+  // in as its code and comes out in each reader's own words — the same words
+  // as their email. (The header itself is verify:auth's, from the built app.)
+  const subjectText = (subject: string | undefined) => subject?.replace(/^PPP-\d+: /, "");
+  check("and each reads it there in the language their email was written in",
+        !!theirs && !!ownerCopy &&
+          probed.panel?.[ayla.id] === subjectText(theirs.Subject) && probed.panel?.[admin.id] === subjectText(ownerCopy.Subject),
+        JSON.stringify(probed.panel));
 
   const { voiceFor, mailPreview, mailPreviewNames, testEmail } = await import("../src/lib/email");
   for (const odd of ["../en", "xx/../../package", "EN", "zz", "xx", "vo"]) {
     check(`a preferredLocale of "${odd}" is written in English`, (await voiceFor(odd)).lang === "en");
   }
 
-  const { NOTIFICATION_VALUES } = await import("../src/lib/email");
+  const { NOTIFICATION_VALUES, messageOf, notificationSaid, notificationText, storedMessage } =
+    await import("../src/lib/notification-message");
   const { partsOf } = await import("../src/i18n/message-parts");
   const enCatalogue = JSON.parse(readFileSync("messages/en.json", "utf8")) as { notification: Record<string, string> };
   const drift = Object.entries(enCatalogue.notification).filter(
@@ -1026,6 +1044,98 @@ async function main() {
   );
   check("every notification's values, as notify is typed, are its English placeholders",
         drift.length === 0, drift.map(([k]) => k).join(", "));
+
+  section("a notification's key and values say its English again");
+
+  // Every kind there is, and every code a status or a priority can be, through
+  // the two columns and back: what `notify` stores beside the text is enough
+  // to say that text again, word for word. The flows above raise only some
+  // kinds; this is all of them. Values awkward for JSON and for ICU alike —
+  // quotes, braces, a `#`, a backslash, markup — since what people type is
+  // stored as typed.
+  const { english: englishWords, catalogueFor, offeredLocales, translatorFor } = await import("../src/i18n/catalogue");
+  const enums = await import("@prisma/client");
+  const codesFor = (key: string, name: string): readonly string[] | null =>
+    name === "status" ? Object.values(key.startsWith("story") ? enums.StoryStatus : enums.FeatureStatus)
+      : name === "priority" ? Object.values(key.startsWith("story") ? enums.StoryPriority : enums.FeaturePriority)
+        : null;
+  const AWKWARD = `Zoë's “clip” {title} # \\ <b>&amp;</b>`;
+  const samples: { key: string; values: Record<string, string> }[] = [];
+  for (const [key, names] of Object.entries(NOTIFICATION_VALUES) as [string, readonly string[]][]) {
+    const coded = names.find((n) => codesFor(key, n));
+    const variants = coded ? codesFor(key, coded)!.map((code) => ({ [coded]: code })) : [{}];
+    for (const variant of variants) {
+      const values: Record<string, string> = {};
+      for (const name of names) values[name] = name === "ref" ? "PPP-104" : `${name}: ${AWKWARD}`;
+      samples.push({ key, values: { ...values, ...variant } });
+    }
+  }
+  const roundTrip: string[] = [];
+  const madeIds: string[] = [];
+  for (const sample of samples) {
+    const message = sample as Parameters<typeof storedMessage>[0];
+    const made = await db.notification.create({
+      data: { recipientId: ayla.id, text: notificationText(englishWords, message), ...storedMessage(message) },
+    });
+    madeIds.push(made.id);
+    const back = await db.notification.findUniqueOrThrow({ where: { id: made.id } });
+    const again = messageOf(back);
+    const said = again ? notificationText(englishWords, again) : null;
+    if (said !== back.text) roundTrip.push(`${sample.key} ${JSON.stringify(back.messageValues)}: ${said ?? "unusable"}`);
+  }
+  await db.notification.deleteMany({ where: { id: { in: madeIds } } });
+  check(`every kind (${Object.keys(NOTIFICATION_VALUES).length}), with every code, says from its columns exactly its stored English (${samples.length} rows)`,
+        roundTrip.length === 0 && samples.length > Object.keys(NOTIFICATION_VALUES).length, roundTrip.join(" | "));
+
+  // The codes `messageOf` accepts are exactly the enum's, for every kind with
+  // a status or a priority — and an invented one is refused, so it can never
+  // reach a message's `other` branch and be printed as it was stored.
+  const { CODED } = await import("../src/lib/notification-message");
+  const codedKinds = (Object.entries(NOTIFICATION_VALUES) as [string, readonly string[]][])
+    .flatMap(([key, names]) => names.filter((n) => codesFor(key, n)).map((name) => ({ key, name })));
+  const wrongCodes = codedKinds.filter(({ key, name }) =>
+    JSON.stringify([...((CODED as Record<string, Record<string, readonly string[]>>)[key]?.[name] ?? [])].sort()) !==
+      JSON.stringify([...codesFor(key, name)!].sort()));
+  const inventedTaken = codedKinds.filter(({ key, name }) => {
+    const values: Record<string, string> = {};
+    for (const n of (NOTIFICATION_VALUES as Record<string, readonly string[]>)[key]!) values[n] = n === name ? "Invented" : "x";
+    return messageOf({ messageKey: key, messageValues: values }) !== null;
+  });
+  check(`every kind with a status or a priority (${codedKinds.map((c) => c.key).join(", ")}) accepts exactly its enum's codes`,
+        codedKinds.length > 0 && wrongCodes.length === 0, wrongCodes.map((c) => c.key).join(", "));
+  check("and refuses an invented one", inventedTaken.length === 0, inventedTaken.map((c) => c.key).join(", "));
+
+  // A row the key and values cannot say is its stored English, in every
+  // language — a row from before the columns, a key this version does not
+  // have, values that are not what the key takes — and never a key's name, an
+  // unfilled placeholder, or an exception.
+  const TEXT = "Stored English, shown as it is";
+  const good = { actor: "Ruben", title: "Hook", status: "Printing" };
+  const unusable: [string, string | null, unknown][] = [
+    ["a row from before keys", null, null],
+    ["a key this version does not have", "storyTeleported", good],
+    ["a key that is a path", "notification.storyMoved", good],
+    ["a key from the object's prototype", "toString", good],
+    ["values that are not an object", "storyMoved", ["Ruben", "Hook", "Printing"]],
+    ["values that are a string", "storyMoved", JSON.stringify(good)],
+    ["no values at all", "storyMoved", null],
+    ["a value missing", "storyMoved", { actor: "Ruben", status: "Printing" }],
+    ["a value that is not a string", "storyMoved", { ...good, title: 104 }],
+    ["a status that is no status", "storyMoved", { ...good, status: "Teleporting" }],
+    ["a feature's status on a print", "storyMoved", { ...good, status: "InProgress" }],
+    ["a priority that is no priority", "storyPriority", { actor: "Ruben", title: "Hook", priority: "urgent" }],
+  ];
+  for (const code of offeredLocales()) {
+    const t = translatorFor(await catalogueFor(code));
+    const shown = unusable
+      .map(([why, messageKey, messageValues]) => [why, notificationSaid(t, { text: TEXT, messageKey, messageValues: messageValues as never })])
+      .filter(([, said]) => said !== TEXT);
+    check(`[${code}] a row its key cannot say shows its stored English, whatever is wrong with it (${unusable.length} ways)`,
+          shown.length === 0, shown.map(([why, said]) => `${why}: ${said}`).join(" | "));
+    const extra = notificationSaid(t, { text: TEXT, messageKey: "storyMoved", messageValues: { ...good, from: "Accepted" } });
+    check(`[${code}] a value the sentence does not take is left out, not a reason to fall back`,
+          extra !== TEXT && extra === notificationSaid(t, { text: TEXT, messageKey: "storyMoved", messageValues: good }), extra);
+  }
 
   section("with passwords off, no mail offers one");
 
@@ -1036,6 +1146,16 @@ async function main() {
   const testOff = testEmail(english, { to: "x@office.example", sentBy: "R", passwords: false });
   check("the test message does not promise password resets",
         !/password/i.test(testOff.text) && !/password/i.test(testOff.html), testOff.text);
+
+  // ------------------------------------------------------------------
+  // Whatever this suite caused, each notification it raised can be said from
+  // the key and values stored with it, and says in English exactly the
+  // sentence it stored (scripts/_notifications.ts).
+  section("each notification says, in English, what it stored");
+  const told = await storedSentences();
+  check(`every notification raised here has a key and values to say it from (${told.count}: ${told.kinds.join(", ")})`,
+        told.count > 0 && told.unusable.length === 0, told.unusable.join(" | "));
+  check("and says in English exactly the sentence stored with it", told.drifted.length === 0, told.drifted.join(" | "));
 
   console.info(
     `\n${passed} checks passed, ${failures.length} failed` +

@@ -891,7 +891,7 @@ async function main() {
   // Rendered here, in process, against the code each message replaced.
   const { createTranslator } = await import("next-intl");
   const { quantityText } = await import("../src/lib/catalog");
-  const english = createTranslator({ locale: "en", messages: catalogue("en") as never }) as unknown as
+  const englishCounts = createTranslator({ locale: "en", messages: catalogue("en") as never }) as unknown as
     (key: string, values: { count: number }) => string;
   const OLD_COUNTS: Array<[string, (n: number) => string]> = [
     ["ticket.quantity", quantityText],
@@ -900,8 +900,8 @@ async function main() {
   ];
   const countsDiffer = OLD_COUNTS.flatMap(([key, old]) =>
     [0, 1, 2, 999, 1000, 12345]
-      .filter((n) => english(key, { count: n }) !== old(n))
-      .map((n) => `${key} at ${n}: "${english(key, { count: n })}" against "${old(n)}"`));
+      .filter((n) => englishCounts(key, { count: n }) !== old(n))
+      .map((n) => `${key} at ${n}: "${englishCounts(key, { count: n })}" against "${old(n)}"`));
   check("English counts read exactly as before, thousands included (\"1000 prints\")",
         countsDiffer.length === 0, countsDiffer.join(" | "));
   // What the browser fills in by itself — placeholders and labels — is in
@@ -941,6 +941,45 @@ async function main() {
   });
   const threeHoursAgo = (code: string) =>
     code === "en" ? "3 hours ago" : new Intl.RelativeTimeFormat(code, { numeric: "auto" }).format(-3, "hour");
+
+  // And one stored the way `notify` stores it: the English sentence, and the
+  // key and values it is said from — the status as its code. The panel says
+  // it in her language; the timed ones above, which have no key (every row
+  // from before keys were stored), and two whose key cannot be used, show
+  // their stored English in every language. What each language says is
+  // formatted here from its own file, laid over English, not by the app.
+  const { notificationText, storedMessage } = await import("../src/lib/notification-message");
+  const { english } = await import("../src/i18n/catalogue");
+  // A title with every character the page's payload escapes, so that the
+  // checks below compare what the menu is handed, not how it is spelt there.
+  const KEYED = {
+    key: "storyMoved",
+    values: { actor: "Ruben", title: `Language suite: a "keyed" <bracket> & clip`, status: "Printing" },
+  } as const;
+  const keyedText = notificationText(english, KEYED);
+  const keyed = await db.notification.create({
+    data: { recipientId: aylaRow.id, text: keyedText, ...storedMessage(KEYED) },
+  });
+  const UNUSABLE = ["Language suite: a key this version does not have", "Language suite: values missing"];
+  await db.notification.createMany({
+    data: [
+      { recipientId: aylaRow.id, text: UNUSABLE[0]!, messageKey: "storyTeleported", messageValues: KEYED.values },
+      { recipientId: aylaRow.id, text: UNUSABLE[1]!, messageKey: "storyMoved", messageValues: { actor: "Ruben" } },
+    ],
+  });
+  const keyedIn = (code: string) =>
+    (createTranslator({ locale: code, messages: layOver(code, catalogue(code)) as never }) as unknown as
+      (key: string, values: Record<string, string>) => string)(`notification.${KEYED.key}`, KEYED.values);
+  check("the stored notification says, in English, exactly the sentence stored with it", keyedIn("en") === keyedText,
+        `${keyedIn("en")} against ${keyedText}`);
+  // What the page hands its client components, decoded: the RSC payload is
+  // pushed as JavaScript string literals (`self.__next_f.push([1,"…"])`),
+  // with `"`, `\`, `<`, `>` and `&` escaped, and inside it props are JSON. So a
+  // sentence the menu is given is in the decoded payload as a JSON string,
+  // whatever characters a translation or a title puts in it.
+  const payloadOf = (html: string) =>
+    [...html.matchAll(/self\.__next_f\.push\(\[1,("(?:[^"\\]|\\.)*")\]\)/g)].map((m) => JSON.parse(m[1]!) as string).join("");
+  const handed = (html: string, text: string) => payloadOf(html).includes(JSON.stringify(text));
 
   for (const code of CODES) {
     // Another language for the browser to ask for, so a preference that is
@@ -989,6 +1028,22 @@ async function main() {
     const memberLeaks = leakedWords(code, chosen, OWNER_ONLY);
     check(`[${code}] and the owner's words in it are nowhere in the member's page source`,
           memberLeaks.length === 0, memberLeaks.map((k) => `${k} "${words(code, k)}"`).join(", "));
+    // Handed to the menu as finished strings, so in the page's payload.
+    const sentence = keyedIn(code);
+    check(`[${code}] her Activity panel says a stored notification in it: "${sentence}"`,
+          handed(chosen, sentence) && (sentence === keyedText || !handed(chosen, keyedText)),
+          (payloadOf(chosen).match(/"text":"[^"]{0,90}/g) ?? []).slice(0, 5).join(" "));
+    check(`[${code}] and one with no key, or a key it cannot use, in the English it stored — never a key's name`,
+          handed(chosen, TIMED) && UNUSABLE.every((u) => handed(chosen, u)) &&
+            !payloadOf(chosen).includes("notification.story") && !chosen.includes("storyTeleported"));
+    // The JSON API stays English: the same item, field for field and byte for
+    // byte, whatever language its reader chose and their browser asks for.
+    const feed = (await (await member.go(`${APP}/api/notifications`, { headers: { "accept-language": other } })).json()) as
+      { notifications?: unknown[] };
+    const item = feed.notifications?.find((n) => (n as { id?: string }).id === keyed.id);
+    const expected = { id: keyed.id, storyId: null, ref: null, text: keyedText, read: false, createdAt: keyed.createdAt.toISOString() };
+    check(`[${code}] while /api/notifications returns it as it always has, in English`,
+          JSON.stringify(item) === JSON.stringify(expected), JSON.stringify(item));
 
     // The print-request track, for the member who chose the language: the
     // rail, her ticket and the form, each with words read from the file —
@@ -1032,7 +1087,7 @@ async function main() {
           htmlLang(passedOver) === code, `lang=${htmlLang(passedOver)}`);
   }
   await db.user.update({ where: { id: aylaRow.id }, data: { preferredLocale: null } });
-  await db.notification.deleteMany({ where: { recipientId: aylaRow.id, text: TIMED } });
+  await db.notification.deleteMany({ where: { recipientId: aylaRow.id, text: { in: [TIMED, keyedText, ...UNUSABLE] } } });
   await db.story.deleteMany({ where: { id: { in: [trackStory.id, flaggedStory.id, bigStory.id] } } });
 
   // The picker on /me: the files, each in its own name, and nothing else.

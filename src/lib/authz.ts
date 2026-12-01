@@ -6,14 +6,8 @@ import { notFound, redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { featureRef, storyRef, storyScope, type Actor } from "@/lib/scope";
-import {
-  mailConfigured,
-  notificationEmail,
-  notificationText,
-  sendMail,
-  voiceFor,
-  type NotificationMessage,
-} from "@/lib/email";
+import { mailConfigured, notificationEmail, sendMail, voiceFor } from "@/lib/email";
+import { notificationText, storedMessage, type NotificationMessage } from "@/lib/notification-message";
 import { english } from "@/i18n/catalogue";
 
 // The pure rules live in `scope.ts` so they can be imported without pulling in
@@ -159,8 +153,10 @@ export async function notify(opts: {
   featureId?: number;
   /**
    * What happened, as a key under `notification` in the catalogue and its
-   * values. The Activity panel stores it as an English sentence, as it always
-   * has; the email is written from the key, in the recipient's language.
+   * values — codes for a status or a priority, never their English words
+   * (src/lib/notification-message.ts). Stored as they are, so the Activity
+   * panel says the sentence in the language of whoever reads it; the email is
+   * written from the same two, in the recipient's.
    */
   message: NotificationMessage;
 }): Promise<void> {
@@ -169,7 +165,13 @@ export async function notify(opts: {
       recipientId: opts.recipientId,
       storyId: opts.storyId ?? null,
       featureId: opts.featureId ?? null,
+      // The English sentence as well, exactly as it was written before the
+      // key was stored, on every row. It is what the JSON API returns (the
+      // API stays English), what a row shows when its key cannot be used, and
+      // what the previous image reads after a rollback: its client knows this
+      // column and not the two beside it.
       text: notificationText(english, opts.message),
+      ...storedMessage(opts.message),
     },
   });
 

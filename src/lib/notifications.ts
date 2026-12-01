@@ -16,6 +16,15 @@ import type { Actor } from "@/lib/scope";
  * the scoping rule has one home.
  */
 
+/**
+ * What `/api/notifications` returns, through `notificationResource`.
+ *
+ * `text`, and neither `messageKey` nor `messageValues`, on purpose: the JSON
+ * API stays English (docs/i18n.md), so a script reading the feed gets the
+ * sentence it always got, byte for byte, whatever language its owner reads
+ * the app in — and the stored key is not a field a client can start to depend
+ * on. The Activity panel reads the key itself (src/components/app-header.tsx).
+ */
 export const NOTIFICATION_FIELDS = {
   id: true,
   storyId: true,
